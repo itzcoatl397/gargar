@@ -426,7 +426,7 @@ function drawTicket(){
 function cobrar(){
   const t=cartTotals();let tipo='ef';
   const ov=modal(`<h2>Cobrar <span class="num" style="color:var(--magd)">${$$(t.tot)}</span></h2>
-  <div class="field" style="background:var(--tealf);border-radius:12px;padding:10px 12px;margin:10px 0 4px"><label for="wa" style="color:var(--teal);font-size:14px">📱 WhatsApp del cliente: le llega su ticket y suma puntos</label><input id="wa" type="tel" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="10 dígitos (opcional)"></div>
+  <div class="field" style="background:var(--tealf);border-radius:12px;padding:10px 12px;margin:10px 0 4px"><label for="wa" style="color:var(--teal);font-size:14px">📱 WhatsApp del cliente: le llega su ticket y suma puntos</label><input id="wa" type="tel" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="10 dígitos (opcional)"><p id="waInfo" class="small" style="margin:6px 0 0;min-height:18px"></p></div>
   <div class="payt">${[['ef','Efectivo'],['tj','Tarjeta'],['mx','Ambos'],['rp','Rappi'],['dd','DiDi']].map(([k,n])=>`<button data-t="${k}" class="${k===tipo?'on':''}">${n}</button>`).join('')}</div><div id="pf"></div>
   <div class="row" style="margin-top:14px"><button class="btn ghost" id="cx">Regresar</button><button class="btn" id="ok">Confirmar cobro</button></div>`);
   const draw=()=>{ov.querySelectorAll('.payt button').forEach(b=>b.classList.toggle('on',b.dataset.t===tipo));
@@ -439,7 +439,7 @@ function cobrar(){
     else{pf.innerHTML=`<div class="row"><div class="field"><label for="mtj">Con tarjeta</label><input id="mtj" type="number" inputmode="decimal" step="0.5" value="0"></div><div class="field"><label for="mef">Efectivo recibido</label><input id="mef" type="number" inputmode="decimal" step="0.5" value="${t.tot}"></div></div><p class="small mute" id="mxi"></p>`;
       const upd=()=>{const tj=+$('#mtj').value||0,ef=+$('#mef').value||0;const falta=r2(t.tot-tj-ef);$('#mxi').textContent=falta>0?'Falta '+$$(falta):'Cambio en efectivo: '+$$(-falta)};$('#mtj').oninput=upd;$('#mef').oninput=upd;upd()}};
   ov.querySelector('.payt').onclick=e=>{if(e.target.dataset.t){tipo=e.target.dataset.t;draw()}};
-  $('#cx').onclick=closeModal;draw();
+  $('#cx').onclick=closeModal;draw();let waT;$('#wa').oninput=()=>{clearTimeout(waT);const d=$('#wa').value.replace(/\D/g,'');const el=$('#waInfo');if(!(d.length===10||(d.length===12&&d.startsWith('52')))){el.textContent='';return}waT=setTimeout(async()=>{el.textContent='Buscando cliente…';try{const{data,error}=await S.sb.rpc('pos_buscar_cliente',{p_whatsapp:d});if(error)throw error;if($('#wa')?.value.replace(/\D/g,'')!==d)return;el.innerHTML=data?`✅ <b>${esc(data.nombre_completo)}</b> · ${data.puntos} puntos. Se le suman los de esta compra.`:'🆕 Número nuevo: le llegará su ticket para registrarse.'}catch(e){el.textContent='No se pudo buscar (sin internet). La venta se registra igual.'}},300)};
   $('#ok').onclick=()=>{let ef=0,tj=0,rec=0,rp=0,dd=0,ord='';
     const wa=($('#wa').value||'').replace(/\D/g,'');if(wa&&!(wa.length===10||(wa.length===12&&wa.startsWith('52'))))return toast('El WhatsApp debe tener 10 dígitos');
     if(tipo==='ef'){rec=+$('#rec').value||0;if(rec<t.tot-0.004)return toast('El efectivo no alcanza');ef=t.tot}

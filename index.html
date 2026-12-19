@@ -290,7 +290,7 @@ async function cajaOut(){try{await S.sb.auth.signOut()}catch(e){}ls.set('gg_ses'
 const RW_URL=String(window.RECOMPENSAS_URL||'recompensas.gargarfrappe.com').replace(/^https?:\/\//,'').replace(/\/+$/,'');
 let rwBusy=false;
 function rwQueue(tk,wa){
-  const job={tid:S.TId,f:tk.f,payload:{p_sucursal:SUC(S.suc)?.nombre||S.suc,p_total:tk.tot,p_items:tk.items.map(i=>({n:i.n,q:i.q,p:i.u})),p_pos_ref:S.TId+':'+tk.f,p_whatsapp:wa||null,p_pedido:tk.pedido||null}};
+  const job={tid:S.TId,f:tk.f,payload:{p_sucursal:SUC(S.suc)?.nombre||S.suc,p_total:tk.tot,p_items:tk.items.map(i=>({n:i.n,q:i.q,p:i.u})),p_pos_ref:S.TId+':'+tk.f,p_whatsapp:wa||null,p_pedido:tk.pedido||null,p_detalle:{f:tk.f,by:tk.by,dir:SUC(S.suc)?.dir||'',sub:tk.sub,desc:tk.desc||0,promos:(tk.promos||[]).map(x=>({n:x.nombre,m:x.monto})),ef:tk.ef||0,tj:tk.tj||0,rp:tk.rp||0,dd:tk.dd||0,rec:tk.rec||0,ord:tk.ord||'',ev:tk.ev?tk.ev.n:null}}};
   ls.set('gg_rw_pend',[...(ls.get('gg_rw_pend')||[]),job]);rwFlush();
 }
 async function rwFlush(){

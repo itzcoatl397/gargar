@@ -192,7 +192,10 @@ const I=id=>S.cat.insumos.find(i=>i.id===id);
 const SUC=id=>(S.sucs||[]).find(s=>s.id===id);
 const me=()=>S.users&&S.ses?S.users.find(u=>u.id===S.ses.uid):null;
 const isOwner=()=>me()?.rol==='dueno';
-const cats=()=>[...new Set(S.cat.productos.filter(p=>p.activo!==false).map(p=>p.cat))];
+const cats=ps=>[...new Set((ps||S.cat.productos.filter(p=>p.activo!==false)).map(p=>p.cat))];
+const evSuc=suc=>(S.cat.eventos||[]).find(e=>e.activo&&e.suc===suc);
+/* Si la sucursal tiene un evento activo, la caja solo vende los productos del evento; si no, el menú normal (sin productos de evento) */
+function prodsCaja(){const ev=evSuc(S.suc);return S.cat.productos.filter(p=>p.activo!==false&&(ev?(ev.pids||[]).includes(p.id):!p.soloEvento))}
 function inSet(set,p){return !!set&&((set.cats||[]).includes(p.cat)||(set.pids||[]).includes(p.id))}
 function promosHoy(sucId,day=new Date().getDay()){return (S.cat.promos||[]).filter(x=>x.activo!==false&&(x.dias||[]).includes(day)&&(!x.sucs||!x.sucs.length||x.sucs.includes(sucId)))}
 function setTxt(set){const a=[...(set?.cats||[]),...(set?.pids||[]).map(id=>P(id)?.nombre||id)];return a.join(', ')||'—'}
@@ -331,7 +334,7 @@ function render(){
   const u=me();
   if(!u){S.ses=null;return renderLogin()}
   if(!S.suc)S.suc=u.rol==='dueno'?(S.ses.suc||S.sucs[0]?.id):u.suc;
-  const tabs=u.rol==='dueno'?[['panel','Panel y regalías'],['caja','Caja'],['turno','Turno y corte'],['inv','Inventario'],['promos','Promociones'],['menu','Menú y recetas'],['admin','Sucursales y usuarios']]:u.rol==='encargado'?[['caja','Caja'],['turno','Turno y corte'],['panel','Ventas'],['inv','Inventario'],['promos','Promociones'],['admin','Usuarios']]:[['caja','Caja'],['turno','Turno y corte']];
+  const tabs=u.rol==='dueno'?[['panel','Panel y regalías'],['caja','Caja'],['turno','Turno y corte'],['inv','Inventario'],['promos','Promociones'],['eventos','Eventos'],['menu','Menú y recetas'],['admin','Sucursales y usuarios']]:u.rol==='encargado'?[['caja','Caja'],['turno','Turno y corte'],['panel','Ventas'],['inv','Inventario'],['promos','Promociones'],['eventos','Eventos'],['admin','Usuarios']]:[['caja','Caja'],['turno','Turno y corte']];
   if(!S.view||!tabs.some(t=>t[0]===S.view))S.view=tabs[0][0];
   const suc=SUC(S.suc);
   app.innerHTML=`<header class="top"><div class="pad"><div class="row1"><span class="logo"><img src="${LOGO}" alt="Gar-Gar"></span>
@@ -342,7 +345,7 @@ function render(){
   $('#out').onclick=()=>{S.ses=null;ls.set('gg_ses',null);S.cart=[];detachT();render()};
   $('.nav').onclick=e=>{const v=e.target.dataset.v;if(v){S.view=v;S.report=null;render()}};
   if($('#sucSel'))$('#sucSel').onchange=e=>{S.suc=e.target.value;S.ses.suc=S.suc;ls.set('gg_ses',S.ses);S.cart=[];detachT();S.inv=null;render()};
-  ({caja:vCaja,turno:vTurno,panel:vPanel,inv:vInv,promos:vPromos,menu:vMenu,admin:vAdmin})[S.view]();
+  ({caja:vCaja,turno:vTurno,panel:vPanel,inv:vInv,promos:vPromos,eventos:vEventos,menu:vMenu,admin:vAdmin})[S.view]();
 }
 
 /* ---------- login ---------- */
@@ -384,25 +387,25 @@ function vCaja(){
   const v=$('#view');
   if(S.T===null||S.T===undefined){ensureT();v.innerHTML='<p class="empty">Buscando tu turno…</p>';return}
   if(S.T===false){v.innerHTML=`<div class="panel" style="max-width:520px"><h2>No tienes un turno abierto</h2><p class="mute">Abre tu turno con el fondo de caja para empezar a cobrar en ${esc(SUC(S.suc)?.nombre)}.</p><button class="btn" id="ab">Abrir turno</button></div>`;$('#ab').onclick=abrirTurno;return}
-  const cs=cats(),prHoy=promosHoy(S.suc);
-  if(!S.catSel)S.catSel=prHoy.length?'__promo':cs[0];
+  const cs=cats(prodsCaja()),prHoy=promosHoy(S.suc),evA=evSuc(S.suc);
+  if(!S.catSel||(S.catSel!=='__promo'&&!cs.includes(S.catSel)))S.catSel=prHoy.length?'__promo':cs[0];
   const t=cartTotals();
-  v.innerHTML=`<div class="caja"><section><div class="row" style="align-items:center"><div><h1>Caja</h1><p class="mute small" style="margin:0">Turno abierto ${hm(S.T.openedAt)} · ${S.T.tickets.filter(x=>!x.cancel).length} tickets · Hoy es ${DIAS[new Date().getDay()].toLowerCase()}</p></div><div class="row" style="flex:0 1 auto;gap:8px;align-items:center"><button class="btn sec" id="cjp" style="flex:0 0 auto;white-space:nowrap">🎁 Canjear premio</button><input id="qq" type="search" placeholder="Buscar en el menú" value="${esc(S.q)}" style="max-width:300px"></div></div>
+  v.innerHTML=`<div class="caja"><section><div class="row" style="align-items:center"><div><h1>Caja</h1><p class="mute small" style="margin:0">Turno abierto ${hm(S.T.openedAt)} · ${S.T.tickets.filter(x=>!x.cancel).length} tickets · Hoy es ${DIAS[new Date().getDay()].toLowerCase()}${evA?` · <b style="color:var(--teal)">Evento: ${esc(evA.nombre)}</b>`:''}</p></div><div class="row" style="flex:0 1 auto;gap:8px;align-items:center"><button class="btn" id="ppd" style="flex:0 0 auto;white-space:nowrap">📷 Escanear pedido</button><button class="btn sec" id="cjp" style="flex:0 0 auto;white-space:nowrap">🎁 Canjear premio</button><input id="qq" type="search" placeholder="Buscar en el menú" value="${esc(S.q)}" style="max-width:300px"></div></div>
   <div class="cats">${prHoy.length?`<button class="promo ${S.catSel==='__promo'?'on':''}" data-c="__promo">Promociones de hoy</button>`:''}${cs.map(c=>`<button data-c="${esc(c)}" class="${S.catSel===c?'on':''}">${esc(c)}</button>`).join('')}</div>
   <div id="menuArea"></div></section>
   <aside class="panel ticket ${S.mob?'open':''}" id="tk"></aside></div>
   <div class="mobbar pad"><div><div class="small">${S.cart.reduce((a,l)=>a+l.q,0)} productos</div><b class="num">${$$(t.tot)}</b></div><button class="btn sec" id="mobo">Ver pedido</button></div>`;
   drawMenu();drawTicket();
-  $('#qq').oninput=e=>{S.q=e.target.value;drawMenu()};$('#cjp').onclick=canjearPremio;
+  $('#qq').oninput=e=>{S.q=e.target.value;drawMenu()};$('#cjp').onclick=canjearPremio;$('#ppd').onclick=escanearPedido;
   $('.cats').onclick=e=>{const c=e.target.dataset.c;if(c){S.catSel=c;S.q='';$('#qq').value='';render()}};
   $('#mobo').onclick=()=>{S.mob=true;$('#tk').classList.add('open');drawTicket()};
 }
 function drawMenu(){
   const area=$('#menuArea');const qq=S.q.trim().toLowerCase();
   if(S.catSel==='__promo'&&!qq){
-    area.innerHTML=promosHoy(S.suc).map(pr=>{const ps=S.cat.productos.filter(p=>p.activo!==false&&(inSet(pr.set,p)||(pr.gift||[]).includes(p.id)));return `<div class="panel" style="margin-bottom:12px"><h3>${esc(pr.nombre)}</h3><p class="mute small" style="margin-top:-4px">${esc(pr.desc||'')}</p><div class="menu">${ps.map(card).join('')}</div></div>`}).join('');
+    area.innerHTML=promosHoy(S.suc).map(pr=>{const ps=prodsCaja().filter(p=>inSet(pr.set,p)||(pr.gift||[]).includes(p.id));return `<div class="panel" style="margin-bottom:12px"><h3>${esc(pr.nombre)}</h3><p class="mute small" style="margin-top:-4px">${esc(pr.desc||'')}</p><div class="menu">${ps.map(card).join('')}</div></div>`}).join('');
   }else{
-    const ps=S.cat.productos.filter(p=>p.activo!==false&&(qq?p.nombre.toLowerCase().includes(qq):p.cat===S.catSel));
+    const ps=prodsCaja().filter(p=>qq?p.nombre.toLowerCase().includes(qq):p.cat===S.catSel);
     area.innerHTML=ps.length?`<div class="menu">${ps.map(card).join('')}</div>`:'<p class="empty">No hay productos que coincidan.</p>';
   }
   area.onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;addItem(b.dataset.p)};
@@ -413,14 +416,14 @@ function addItem(pid){const p=P(pid);const l=S.cart.find(x=>x.pid===pid);if(l)l.
 function updMob(){const t=cartTotals();const mb=document.querySelector('.mobbar');if(mb)mb.querySelector('b').textContent=$$(t.tot),mb.querySelector('.small').textContent=S.cart.reduce((a,l)=>a+l.q,0)+' productos'}
 function drawTicket(){
   const tk=$('#tk');if(!tk)return;const t=cartTotals();const hints=giftHints();
-  tk.innerHTML=`<div class="hd"><div><h3 style="margin:0">Pedido</h3><span class="small mute">Ticket ${S.T.n+1}</span></div><div style="display:flex;gap:6px">${S.cart.length?'<button class="btn ghost sm" id="clr">Vaciar</button>':''}<button class="btn ghost sm" id="tkc" style="display:${S.mob?'inline-flex':'none'}">Cerrar</button></div></div>
+  tk.innerHTML=`<div class="hd"><div><h3 style="margin:0">Pedido</h3><span class="small mute">Ticket ${S.T.n+1}</span>${S.pedido?`<div class="small" style="color:var(--teal);font-weight:700">📱 Pedido ${esc(S.pedido.codigo)} · ${esc(S.pedido.nombre)}</div>`:''}</div><div style="display:flex;gap:6px">${S.cart.length?'<button class="btn ghost sm" id="clr">Vaciar</button>':''}<button class="btn ghost sm" id="tkc" style="display:${S.mob?'inline-flex':'none'}">Cerrar</button></div></div>
   <div class="its">${S.cart.length?S.cart.map((l,i)=>`<div class="it"><div><b style="font-size:14px">${esc(P(l.pid)?.nombre)}</b><div class="small mute num">${$$(l.u)} c/u</div></div><div class="qty"><button data-m="${i}" aria-label="Quitar uno">−</button><b>${l.q}</b><button data-a="${i}" aria-label="Agregar uno">+</button></div><b class="num">${$$(l.u*l.q)}</b></div>`).join(''):'<p class="empty">Toca un producto para agregarlo.</p>'}
   ${hints.map(h=>`<div class="hint">${esc(h.pr.nombre)}: le toca${h.falta>1?'n':''} ${h.falta} ${esc((h.pr.gift||[]).map(id=>P(id)?.nombre).join(' / '))} gratis. Agrégala${h.falta>1?'s':''} al pedido.</div>`).join('')}</div>
   <div class="ft"><div class="ln"><span>Subtotal</span><span class="num">${$$(t.sub)}</span></div>${t.pr.map(x=>`<div class="ln pr"><span>${esc(x.nombre)}</span><span class="num">−${$$(x.monto)}</span></div>`).join('')}
   <div class="total"><span>Total</span><b class="num">${$$(t.tot)}</b></div><button class="btn" style="width:100%;min-height:52px;font-size:18px" id="cob" ${S.cart.length?'':'disabled'}>Cobrar</button></div>`;
   tk.onclick=e=>{const a=e.target.dataset.a,m=e.target.dataset.m;if(a!=null){S.cart[a].q++}else if(m!=null){S.cart[m].q--;if(S.cart[m].q<=0)S.cart.splice(m,1)}else return;drawTicket();drawMenu();updMob()};
   $('#cob').onclick=cobrar;
-  if($('#clr'))$('#clr').onclick=()=>{S.cart=[];drawTicket();drawMenu();updMob()};
+  if($('#clr'))$('#clr').onclick=()=>{S.cart=[];S.pedido=null;drawTicket();drawMenu();updMob()};
   $('#tkc').onclick=()=>{S.mob=false;tk.classList.remove('open');drawTicket()};
 }
 function cobrar(){
@@ -440,6 +443,7 @@ function cobrar(){
       const upd=()=>{const tj=+$('#mtj').value||0,ef=+$('#mef').value||0;const falta=r2(t.tot-tj-ef);$('#mxi').textContent=falta>0?'Falta '+$$(falta):'Cambio en efectivo: '+$$(-falta)};$('#mtj').oninput=upd;$('#mef').oninput=upd;upd()}};
   ov.querySelector('.payt').onclick=e=>{if(e.target.dataset.t){tipo=e.target.dataset.t;draw()}};
   $('#cx').onclick=closeModal;draw();let waT;$('#wa').oninput=()=>{clearTimeout(waT);const d=$('#wa').value.replace(/\D/g,'');const el=$('#waInfo');if(!(d.length===10||(d.length===12&&d.startsWith('52')))){el.textContent='';return}waT=setTimeout(async()=>{el.textContent='Buscando cliente…';try{const{data,error}=await S.sb.rpc('pos_buscar_cliente',{p_whatsapp:d});if(error)throw error;if($('#wa')?.value.replace(/\D/g,'')!==d)return;el.innerHTML=data?`✅ <b>${esc(data.nombre_completo)}</b> · ${data.puntos} puntos. Se le suman los de esta compra.`:'🆕 Número nuevo: le llegará su ticket para registrarse.'}catch(e){el.textContent='No se pudo buscar (sin internet). La venta se registra igual.'}},300)};
+  if(S.pedido&&S.pedido.wa){$('#wa').value=S.pedido.wa.slice(-10);$('#wa').oninput()}
   $('#ok').onclick=()=>{let ef=0,tj=0,rec=0,rp=0,dd=0,ord='';
     const wa=($('#wa').value||'').replace(/\D/g,'');if(wa&&!(wa.length===10||(wa.length===12&&wa.startsWith('52'))))return toast('El WhatsApp debe tener 10 dígitos');
     if(tipo==='ef'){rec=+$('#rec').value||0;if(rec<t.tot-0.004)return toast('El efectivo no alcanza');ef=t.tot}
@@ -448,9 +452,54 @@ function cobrar(){
     else{tj=r2(+$('#mtj').value||0);rec=+$('#mef').value||0;if(tj>t.tot)return toast('La tarjeta es mayor al total');if(tj+rec<t.tot-0.004)return toast('Falta dinero');ef=r2(t.tot-tj)}
     S.T.n++;const code=(SUC(S.suc)?.codigo||'GG');
     const items=S.cart.map(l=>({p:l.pid,n:P(l.pid).nombre,q:l.q,u:l.u}));
-    const tk={f:`${code}-${S.TId.slice(-4).toUpperCase()}-${String(S.T.n).padStart(3,'0')}`,at:Date.now(),items,sub:t.sub,desc:t.desc,promos:t.pr,tot:t.tot,ef,tj,rp,dd,ord,rec:r2(rec),c:costOf(items),by:me().nombre,wa:wa||null};
-    S.T.tickets.push(tk);saveT();S.cart=[];S.mob=false;closeModal();render();showTicket(tk);rwQueue(tk,wa);
+    const tk={f:`${code}-${S.TId.slice(-4).toUpperCase()}-${String(S.T.n).padStart(3,'0')}`,at:Date.now(),items,sub:t.sub,desc:t.desc,promos:t.pr,tot:t.tot,ef,tj,rp,dd,ord,rec:r2(rec),c:costOf(items),by:me().nombre,wa:wa||null};const pd=S.pedido;if(pd)tk.pedido=pd.codigo;
+    S.T.tickets.push(tk);saveT();S.cart=[];S.pedido=null;S.mob=false;closeModal();render();showTicket(tk);rwQueue(tk,wa);
+    if(pd)S.sb.rpc('pos_pedido_cobrado',{p_codigo:pd.codigo,p_sucursal:SUC(S.suc)?.nombre||S.suc,p_pos_ref:S.TId+':'+tk.f}).then(()=>{},()=>{});
   };
+}
+/* ---------- pedidos de Recompensas (QR) ---------- */
+function escanearPedido(){
+  if(!S.sb)return toast('Sin conexión con Recompensas');
+  const ov=modal(`<h2>📷 Escanear pedido</h2><p class="mute small" style="margin-top:-4px">Escanea el QR del pedido que el cliente hizo en Gar-Gar Recompensas.</p>
+  <div id="ppCam" style="position:relative;background:#111;border-radius:14px;overflow:hidden;aspect-ratio:4/3;max-height:46vh;margin:10px 0"><video id="ppV" playsinline muted style="width:100%;height:100%;object-fit:cover"></video><p id="ppMsg" class="small" style="position:absolute;left:0;right:0;bottom:6px;margin:0;text-align:center;color:#fff">Abriendo cámara…</p></div>
+  <div id="ppRes"></div>
+  <form id="ppF" class="row" style="gap:8px;margin-top:8px"><input id="ppC" autocomplete="off" autocapitalize="characters" placeholder="O escribe el código (6 letras)" style="text-transform:uppercase;letter-spacing:2px"><button class="btn sec" style="flex:0 0 auto">Buscar</button></form>
+  <div class="row" style="margin-top:14px"><button class="btn ghost" id="ppX">Cerrar</button></div>`);
+  let stream=null,busy=false,alive=true;const V=$('#ppV'),cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+  const stopCam=()=>{alive=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null};
+  const gone=()=>!document.body.contains(ov);
+  $('#ppX').onclick=()=>{stopCam();closeModal()};ov.addEventListener('click',e=>{if(e.target===ov)stopCam()});
+  const msg=t=>{const m=$('#ppMsg');if(m)m.textContent=t};
+  async function scan(){
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg('Este equipo no tiene cámara disponible: escribe el código.');return}
+    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})}catch(e){msg('No se pudo abrir la cámara: escribe el código.');return}
+    if(gone())return stopCam();V.srcObject=stream;await V.play().catch(()=>{});msg('Apunta la cámara al QR del pedido');
+    let det=null;try{if('BarcodeDetector' in window&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code'))det=new BarcodeDetector({formats:['qr_code']})}catch(e){}
+    let jq=null;if(!det){try{jq=await loadJsQR()}catch(e){msg('No se pudo cargar el lector: escribe el código.');return}}
+    const tick=async()=>{if(!alive||gone())return stopCam();
+      if(!busy&&V.readyState>=2){let txt=null;
+        try{if(det){const r=await det.detect(V);txt=r[0]?r[0].rawValue:null}else{const w=V.videoWidth,h=V.videoHeight,k=Math.min(1,640/w);cv.width=w*k|0;cv.height=h*k|0;cx.drawImage(V,0,0,cv.width,cv.height);const r=jq(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});txt=r?r.data:null}}catch(e){}
+        if(txt)buscar(txt)}
+      setTimeout(tick,180)};tick();
+  }
+  async function buscar(code){if(busy)return;busy=true;const R=$('#ppRes');
+    if(/GGPREMIO/i.test(code)){R.innerHTML='<div class="note"><b>Ese es un QR de premio.</b> Usa el botón 🎁 Canjear premio.</div>';setTimeout(()=>{busy=false},2500);return}
+    R.innerHTML='<p class="mute">Buscando pedido…</p>';
+    try{const{data:d,error}=await S.sb.rpc('pos_ver_pedido',{p_codigo:code});if(error)throw error;
+      if(!d.ok){R.innerHTML=`<div class="note"><b>❌ ${esc(d.motivo)}</b>${d.nombre?`<div class="small">${esc(d.nombre)}</div>`:''}</div>`;setTimeout(()=>{busy=false},2500);return}
+      stopCam();$('#ppCam').style.display='none';$('#ppF').style.display='none';
+      const venta=prodsCaja().map(p=>p.id);
+      const rows=d.items.map(i=>{const p=P(i.id);return{i,p,ok:!!p,fuera:p&&!venta.includes(p.id)}});
+      R.innerHTML=`<div class="total" style="background:var(--teal);display:block"><div style="font-size:14px;opacity:.9">✅ Pedido ${esc(d.codigo)}</div><b style="font-size:20px">${esc(d.nombre)}</b><div style="margin-top:2px">${d.puntos} puntos · WhatsApp ${esc(String(d.whatsapp).slice(-10).replace(/(\d{3})(\d{3})(\d{4})/,'$1 $2 $3'))}</div></div>
+      <div style="margin:10px 0">${rows.map(r=>`<div class="ln" style="display:flex;justify-content:space-between;gap:10px;padding:4px 0;${r.ok?'':'opacity:.5;text-decoration:line-through'}"><span>${r.i.q} × ${esc(r.p?r.p.nombre:r.i.nombre)}${r.fuera?' <span class="tag">No está en el menú de hoy</span>':''}</span><b class="num">${r.p?$$(r.p.precio*r.i.q):'Ya no existe'}</b></div>`).join('')}</div>
+      ${S.cart.length?'<p class="small" style="color:var(--mag)">Se reemplaza el pedido que tienes en la caja.</p>':''}
+      <div class="row" style="margin-top:10px"><button class="btn ghost" id="ppOtro">Escanear otro</button><button class="btn" id="ppOk">Cargar y cobrar</button></div>`;
+      $('#ppOtro').onclick=()=>{closeModal();escanearPedido()};
+      $('#ppOk').onclick=()=>{S.cart=rows.filter(r=>r.ok).map(r=>({pid:r.p.id,q:r.i.q,u:+r.p.precio}));if(!S.cart.length)return toast('Ningún producto del pedido existe en el menú');
+        S.pedido={codigo:d.codigo,wa:String(d.whatsapp||''),nombre:d.nombre};S.view='caja';closeModal();render();cobrar()};
+    }catch(e){R.innerHTML=`<p class="note">No se pudo buscar el pedido (${esc(e.message||'sin conexión')}).</p>`;busy=false}}
+  $('#ppF').onsubmit=e=>{e.preventDefault();const c=$('#ppC').value.trim();if(c){busy=false;buscar(c)}};
+  scan();
 }
 /* ---------- canje de premios (QR de Recompensas) ---------- */
 let jsqrP;function loadJsQR(){return jsqrP||(jsqrP=new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';s.onload=()=>ok(window.jsQR);s.onerror=()=>{jsqrP=null;ko(new Error('No se pudo cargar el lector'))};document.head.append(s)}))}
@@ -501,6 +550,7 @@ function ticketTxt(tk,suc){const L=[];const w=32;const pad=(a,b)=>a+' '.repeat(M
   L.push('-'.repeat(w),pad('Subtotal',$$(tk.sub)));(tk.promos||[]).forEach(p=>L.push(pad(p.nombre.slice(0,20),'-'+$$(p.monto))));
   L.push(pad('TOTAL',$$(tk.tot)));if(tk.rp)L.push(pad('Pagado en Rappi',$$(tk.rp)));if(tk.dd)L.push(pad('Pagado en DiDi',$$(tk.dd)));if(tk.ord)L.push('Pedido app: '+tk.ord);if(tk.tj)L.push(pad('Tarjeta',$$(tk.tj)));if(tk.ef)L.push(pad('Efectivo recibido',$$(tk.rec)),pad('Cambio',$$(tk.rec-tk.ef)));
   if(tk.cancel)L.push('*** CANCELADO ***');
+  if(tk.pedido)L.push('Pedido en línea '+tk.pedido);
   if(tk.premio){const z=tk.premio;L.push('-'.repeat(w),'PREMIO DE RECOMPENSAS',String(z.cliente||'').toUpperCase().slice(0,w),'Canje '+z.codigo,`Usó ${z.puntos} pts · Le quedan ${z.quedan}`)}
   if(tk.rw&&tk.rw.token&&!tk.cancel){L.push('-'.repeat(w));const c=tk.rw.cliente;
     if(c)L.push(`${tk.rw.puntos} PUNTOS PARA ${c.nombre}`.toUpperCase().slice(0,w),`Llevas ${c.puntos} puntos`,c.puede?'¡Ya tienes tu premio!':`Te faltan ${c.faltan} para tu premio`);
@@ -640,14 +690,49 @@ function promoForm(p){
 function vMenu(){
   const v=$('#view');const cs=cats();
   v.innerHTML=`<div class="row" style="justify-content:space-between;align-items:center"><div><h1>Menú, precios y recetas</h1><p class="mute" style="margin:0">Los cambios llegan a todas las cajas al momento.</p></div><button class="btn" id="npr" style="flex:0 0 auto">Nuevo producto</button></div>
-  <div class="panel" style="margin-top:14px"><div class="scroll"><table><thead><tr><th>Producto</th><th>Categoría</th><th class="r">Precio</th><th>Receta</th><th class="r">Costo</th><th></th></tr></thead><tbody>${S.cat.productos.map(p=>{const c=costOf([{p:p.id,q:1}]);return `<tr style="${p.activo===false?'opacity:.5':''}"><td><b>${esc(p.nombre)}</b></td><td class="small">${esc(p.cat)}</td><td class="r num">${$$(p.precio)}</td><td class="small">${(p.receta||[]).length?esc(p.receta.map(r=>r.c+' '+(I(r.i)?.unidad||'')+' '+(I(r.i)?.nombre||'')).join(', ')):'<span class="mute">Sin receta</span>'}</td><td class="r num small">${c?$$(c)+' · '+Math.round((1-c/p.precio)*100)+' %':'—'}</td><td class="r"><button class="btn ghost sm" data-e="${esc(p.id)}">Editar</button></td></tr>`}).join('')}</tbody></table></div></div>
+  <div class="panel" style="margin-top:14px"><div class="scroll"><table><thead><tr><th>Producto</th><th>Categoría</th><th class="r">Precio</th><th>Receta</th><th class="r">Costo</th><th></th></tr></thead><tbody>${S.cat.productos.map(p=>{const c=costOf([{p:p.id,q:1}]);return `<tr style="${p.activo===false?'opacity:.5':''}"><td><b>${esc(p.nombre)}</b>${p.soloEvento?' <span class="tag">Solo eventos</span>':''}</td><td class="small">${esc(p.cat)}</td><td class="r num">${$$(p.precio)}</td><td class="small">${(p.receta||[]).length?esc(p.receta.map(r=>r.c+' '+(I(r.i)?.unidad||'')+' '+(I(r.i)?.nombre||'')).join(', ')):'<span class="mute">Sin receta</span>'}</td><td class="r num small">${c?$$(c)+' · '+Math.round((1-c/p.precio)*100)+' %':'—'}</td><td class="r"><button class="btn ghost sm" data-e="${esc(p.id)}">Editar</button></td></tr>`}).join('')}</tbody></table></div></div>
   <div class="panel" style="margin-top:16px"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Insumos</h2><button class="btn sec sm" id="nin" style="flex:0 0 auto">Nuevo insumo</button></div><div class="scroll"><table><thead><tr><th>Insumo</th><th>Unidad</th><th class="r">Costo por unidad</th><th class="r">Avisar al bajar de</th><th></th></tr></thead><tbody>${S.cat.insumos.map(i=>`<tr><td><b>${esc(i.nombre)}</b></td><td>${esc(i.unidad)}</td><td class="r num">$${(+i.costo||0).toFixed(4)}</td><td class="r num">${esc(i.min||0)}</td><td class="r"><button class="btn ghost sm" data-i="${esc(i.id)}">Editar</button></td></tr>`).join('')}</tbody></table></div></div>`;
   $('#npr').onclick=()=>prodForm(null);$('#nin').onclick=()=>insForm(null);
   v.onclick=e=>{if(e.target.dataset.e)prodForm(P(e.target.dataset.e));if(e.target.dataset.i)insForm(I(e.target.dataset.i))};
 }
-function prodForm(p){
-  const x=p?JSON.parse(JSON.stringify(p)):{id:'p'+uid(),nombre:'',cat:cats()[0],precio:0,color:'#e12fb0',activo:true,receta:[]};
-  const ov=modal(`<h2>${p?'Editar':'Nuevo'} producto</h2><div class="field"><label for="fn">Nombre</label><input id="fn" value="${esc(x.nombre)}"></div><div class="row"><div class="field"><label for="fc">Categoría</label><input id="fc" list="catl" value="${esc(x.cat)}"><datalist id="catl">${cats().map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div><div class="field"><label for="fp">Precio</label><input id="fp" type="number" step="0.5" value="${x.precio}"></div><div class="field" style="flex:0 0 80px"><label for="fco">Color</label><input id="fco" type="color" value="${esc(x.color)}" style="padding:2px"></div></div><label style="display:flex;gap:6px;align-items:center;font-weight:700;margin:6px 0"><input type="checkbox" id="fa" ${x.activo!==false?'checked':''}> Disponible en caja</label>
+/* ---------- eventos: menú propio por evento ---------- */
+function vEventos(){
+  const v=$('#view');const own=isOwner();if(!S.cat.eventos)S.cat.eventos=[];
+  const list=S.cat.eventos.filter(e=>own||e.suc===me().suc);
+  v.innerHTML=`<div class="row" style="justify-content:space-between;align-items:center"><div><h1>Eventos</h1><p class="mute" style="margin:0">Elige qué productos se venden en cada evento. Mientras un evento está activo, la caja de su sucursal solo muestra esos productos y Gar-Gar Recompensas solo deja pedir esos.</p></div><div style="display:flex;gap:8px;flex:0 0 auto">${own?'<button class="btn sec" id="npe">Nuevo producto de evento</button>':''}<button class="btn" id="nev">Nuevo evento</button></div></div>
+  <div class="panel" style="margin-top:14px">${list.length?list.map(e=>`<div class="promocard"><div class="day ${e.activo?'today':''}">${e.activo?'Activo':'Pausado'}</div><div><b>${esc(e.nombre)}</b> ${e.activo&&e.pedidos!==false?'<span class="tag">Recibe pedidos en Recompensas</span>':''}<div class="small">${esc(SUC(e.suc)?.nombre||'Sin sucursal')} · ${(e.pids||[]).filter(id=>P(id)).length} productos</div><div class="small mute">${esc((e.pids||[]).map(id=>P(id)?.nombre).filter(Boolean).join(', '))}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn ghost sm" data-e="${esc(e.id)}">Editar</button><button class="btn ${e.activo?'ghost':'sec'} sm" data-t="${esc(e.id)}">${e.activo?'Desactivar':'Activar'}</button></div></div>`).join(''):'<p class="empty">No hay eventos. Crea uno para armar su menú.</p>'}</div>`;
+  $('#nev').onclick=()=>eventoForm(null);
+  if($('#npe'))$('#npe').onclick=()=>prodForm(null,{soloEvento:true});
+  v.querySelector('.panel').onclick=e=>{const id=e.target.dataset.e||e.target.dataset.t;if(!id)return;const ev=S.cat.eventos.find(x=>x.id===id);if(e.target.dataset.e)return eventoForm(ev);
+    if(!ev.activo){const otro=S.cat.eventos.find(x=>x.activo&&x.suc===ev.suc&&x.id!==ev.id);if(otro)otro.activo=false}
+    ev.activo=!ev.activo;saveCfg('catalogo',S.cat);render();toast(ev.activo?'Evento activado':'Evento desactivado')};
+}
+function eventoForm(ev){
+  const own=isOwner();const sucs=(S.sucs||[]).filter(s=>own||s.id===me().suc);
+  const x=ev?JSON.parse(JSON.stringify(ev)):{id:'e'+uid(),nombre:'',suc:own?(sucs[0]?.id||''):me().suc,activo:false,pedidos:true,pids:[]};
+  const all=S.cat.productos.filter(p=>p.activo!==false);const cs=cats(all);
+  const ov=modal(`<h2>${ev?'Editar':'Nuevo'} evento</h2>
+  <div class="row"><div class="field"><label for="en">Nombre</label><input id="en" value="${esc(x.nombre)}" placeholder="Ej. Tuzocon 2026"></div><div class="field"><label for="es">Sucursal o caja del evento</label><select id="es">${sucs.map(s=>`<option value="${esc(s.id)}" ${s.id===x.suc?'selected':''}>${esc(s.nombre)}</option>`).join('')}</select></div></div>
+  <label style="display:flex;gap:6px;align-items:center;font-weight:700;margin:6px 0"><input type="checkbox" id="ea" ${x.activo?'checked':''}> Evento activo (la caja de esa sucursal solo vende estos productos)</label>
+  <label style="display:flex;gap:6px;align-items:center;font-weight:700;margin:6px 0"><input type="checkbox" id="ep" ${x.pedidos!==false?'checked':''}> Recibir pedidos desde Gar-Gar Recompensas</label>
+  <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px"><h3 style="margin:0">Productos del evento <span class="small mute" id="ecnt"></span></h3><div style="display:flex;gap:6px;flex:0 0 auto"><button class="btn ghost sm" id="eall">Todos</button><button class="btn ghost sm" id="enone">Ninguno</button></div></div>
+  <div id="eprods" style="max-height:44vh;overflow:auto;margin-top:6px">${cs.map(c=>`<div style="margin:8px 0"><b class="small">${esc(c)}</b>${all.filter(p=>p.cat===c).map(p=>`<label style="display:flex;gap:8px;align-items:center;padding:5px 0;font-weight:400"><input type="checkbox" data-pid="${esc(p.id)}" ${(x.pids||[]).includes(p.id)?'checked':''}> ${esc(p.nombre)} <span class="small mute num">${$$(p.precio)}</span>${p.soloEvento?' <span class="tag">Solo eventos</span>':''}</label>`).join('')}</div>`).join('')}</div>
+  ${own?'<button class="btn sec sm" id="enp" style="margin-top:8px">Crear producto solo para este evento</button>':''}
+  <div class="row" style="margin-top:14px">${ev?'<button class="btn ghost" id="edel">Eliminar</button>':''}<button class="btn ghost" id="cx">Cancelar</button><button class="btn" id="ok">Guardar</button></div>`);
+  const read=()=>{x.nombre=$('#en').value.trim();x.suc=$('#es').value;x.activo=$('#ea').checked;x.pedidos=$('#ep').checked;x.pids=[...ov.querySelectorAll('[data-pid]')].filter(c=>c.checked).map(c=>c.dataset.pid)};
+  const cnt=()=>{$('#ecnt').textContent='('+ov.querySelectorAll('[data-pid]:checked').length+' elegidos)'};cnt();
+  $('#eprods').onchange=cnt;
+  $('#eall').onclick=()=>{ov.querySelectorAll('[data-pid]').forEach(c=>c.checked=true);cnt()};
+  $('#enone').onclick=()=>{ov.querySelectorAll('[data-pid]').forEach(c=>c.checked=false);cnt()};
+  const save=()=>{const i=S.cat.eventos.findIndex(y=>y.id===x.id);if(x.activo)S.cat.eventos.forEach(y=>{if(y.id!==x.id&&y.suc===x.suc)y.activo=false});if(i>=0)S.cat.eventos[i]=x;else S.cat.eventos.push(x)};
+  if($('#enp'))$('#enp').onclick=()=>{read();if(!x.nombre)return toast('Primero ponle nombre al evento');save();prodForm(null,{soloEvento:true},np=>{const e2=S.cat.eventos.find(y=>y.id===x.id);if(e2&&!e2.pids.includes(np.id))e2.pids.push(np.id)})};
+  if($('#edel'))$('#edel').onclick=()=>{if(!confirm('¿Eliminar el evento '+x.nombre+'? Los productos no se borran.'))return;S.cat.eventos=S.cat.eventos.filter(y=>y.id!==x.id);saveCfg('catalogo',S.cat);closeModal();render()};
+  $('#cx').onclick=closeModal;
+  $('#ok').onclick=()=>{read();if(!x.nombre)return toast('Ponle nombre al evento');if(!x.suc)return toast('Elige la sucursal del evento');if(!x.pids.length)return toast('Elige al menos un producto');save();saveCfg('catalogo',S.cat);closeModal();render();toast('Evento guardado')};
+}
+function prodForm(p,pre,after){
+  const x=p?JSON.parse(JSON.stringify(p)):{id:'p'+uid(),nombre:'',cat:cats()[0],precio:0,color:'#e12fb0',activo:true,receta:[],...(pre||{})};
+  const ov=modal(`<h2>${p?'Editar':'Nuevo'} producto</h2><div class="field"><label for="fn">Nombre</label><input id="fn" value="${esc(x.nombre)}"></div><div class="row"><div class="field"><label for="fc">Categoría</label><input id="fc" list="catl" value="${esc(x.cat)}"><datalist id="catl">${cats().map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div><div class="field"><label for="fp">Precio</label><input id="fp" type="number" step="0.5" value="${x.precio}"></div><div class="field" style="flex:0 0 80px"><label for="fco">Color</label><input id="fco" type="color" value="${esc(x.color)}" style="padding:2px"></div></div><label style="display:flex;gap:6px;align-items:center;font-weight:700;margin:6px 0"><input type="checkbox" id="fa" ${x.activo!==false?'checked':''}> Disponible en caja</label><label style="display:flex;gap:6px;align-items:center;font-weight:700;margin:6px 0"><input type="checkbox" id="fse" ${x.soloEvento?'checked':''}> Solo se vende en eventos (no sale en el menú normal de las sucursales)</label>
   <h3 style="margin-top:12px">Receta</h3><div id="rec"></div><button class="btn sec sm" id="radd">Agregar insumo</button>
   <div class="row" style="margin-top:14px"><button class="btn ghost" id="cx">Cancelar</button><button class="btn" id="ok">Guardar</button></div>`);
   const draw=()=>{$('#rec').innerHTML=x.receta.map((r,k)=>`<div class="row" style="align-items:center;margin:4px 0"><select data-ri="${k}">${S.cat.insumos.map(i=>`<option value="${esc(i.id)}" ${r.i===i.id?'selected':''}>${esc(i.nombre)} (${esc(i.unidad)})</option>`).join('')}</select><input data-rc="${k}" type="number" value="${r.c}" style="flex:0 1 110px"><button class="btn ghost sm" data-rx="${k}" style="flex:0 0 auto">Quitar</button></div>`).join('')||'<p class="small mute">Sin insumos.</p>'};
@@ -655,7 +740,7 @@ function prodForm(p){
   $('#rec').onclick=e=>{if(e.target.dataset.rx!=null){x.receta.splice(+e.target.dataset.rx,1);draw()}};
   $('#radd').onclick=()=>{if(!S.cat.insumos.length)return toast('Primero da de alta un insumo');x.receta.push({i:S.cat.insumos[0].id,c:0});draw()};
   $('#cx').onclick=closeModal;
-  $('#ok').onclick=()=>{x.nombre=$('#fn').value.trim();x.cat=$('#fc').value.trim();x.precio=+$('#fp').value;x.color=$('#fco').value;x.activo=$('#fa').checked;if(!x.nombre||!x.cat||!(x.precio>0))return toast('Completa nombre, categoría y precio');const i=S.cat.productos.findIndex(y=>y.id===x.id);if(i>=0)S.cat.productos[i]=x;else S.cat.productos.push(x);saveCfg('catalogo',S.cat);closeModal();render();toast('Producto guardado')};
+  $('#ok').onclick=()=>{x.nombre=$('#fn').value.trim();x.cat=$('#fc').value.trim();x.precio=+$('#fp').value;x.color=$('#fco').value;x.activo=$('#fa').checked;x.soloEvento=$('#fse').checked;if(!x.nombre||!x.cat||!(x.precio>0))return toast('Completa nombre, categoría y precio');const i=S.cat.productos.findIndex(y=>y.id===x.id);if(i>=0)S.cat.productos[i]=x;else S.cat.productos.push(x);if(after)after(x);saveCfg('catalogo',S.cat);closeModal();render();toast('Producto guardado')};
 }
 function insForm(it){
   const x=it?{...it}:{id:'i'+uid(),nombre:'',unidad:'ml',costo:0,min:0};

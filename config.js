@@ -5,5 +5,5 @@ window.SUPABASE_URL = "https://eyynbgenvjrtpfoxzntj.supabase.co";
 window.SUPABASE_KEY = "sb_publishable_merBp2VMdp1P0I8ggrTy5w_B0gywGog";
 
 // Dominio del sitio de Recompensas que se imprime en el ticket.
-// Mientras no esté listo el dominio, puedes usar "gargar-recompensas.netlify.app".
-window.RECOMPENSAS_URL = "recompensas.gargarfrappe.com";
+// Sitio publicado de Gar-Gar Recompensas.
+window.RECOMPENSAS_URL = "rewards.sistemagargar.com";

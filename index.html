@@ -387,13 +387,13 @@ function vCaja(){
   const cs=cats(),prHoy=promosHoy(S.suc);
   if(!S.catSel)S.catSel=prHoy.length?'__promo':cs[0];
   const t=cartTotals();
-  v.innerHTML=`<div class="caja"><section><div class="row" style="align-items:center"><div><h1>Caja</h1><p class="mute small" style="margin:0">Turno abierto ${hm(S.T.openedAt)} · ${S.T.tickets.filter(x=>!x.cancel).length} tickets · Hoy es ${DIAS[new Date().getDay()].toLowerCase()}</p></div><input id="qq" type="search" placeholder="Buscar en el menú" value="${esc(S.q)}" style="max-width:300px"></div>
+  v.innerHTML=`<div class="caja"><section><div class="row" style="align-items:center"><div><h1>Caja</h1><p class="mute small" style="margin:0">Turno abierto ${hm(S.T.openedAt)} · ${S.T.tickets.filter(x=>!x.cancel).length} tickets · Hoy es ${DIAS[new Date().getDay()].toLowerCase()}</p></div><div class="row" style="flex:0 1 auto;gap:8px;align-items:center"><button class="btn sec" id="cjp" style="flex:0 0 auto;white-space:nowrap">🎁 Canjear premio</button><input id="qq" type="search" placeholder="Buscar en el menú" value="${esc(S.q)}" style="max-width:300px"></div></div>
   <div class="cats">${prHoy.length?`<button class="promo ${S.catSel==='__promo'?'on':''}" data-c="__promo">Promociones de hoy</button>`:''}${cs.map(c=>`<button data-c="${esc(c)}" class="${S.catSel===c?'on':''}">${esc(c)}</button>`).join('')}</div>
   <div id="menuArea"></div></section>
   <aside class="panel ticket ${S.mob?'open':''}" id="tk"></aside></div>
   <div class="mobbar pad"><div><div class="small">${S.cart.reduce((a,l)=>a+l.q,0)} productos</div><b class="num">${$$(t.tot)}</b></div><button class="btn sec" id="mobo">Ver pedido</button></div>`;
   drawMenu();drawTicket();
-  $('#qq').oninput=e=>{S.q=e.target.value;drawMenu()};
+  $('#qq').oninput=e=>{S.q=e.target.value;drawMenu()};$('#cjp').onclick=canjearPremio;
   $('.cats').onclick=e=>{const c=e.target.dataset.c;if(c){S.catSel=c;S.q='';$('#qq').value='';render()}};
   $('#mobo').onclick=()=>{S.mob=true;$('#tk').classList.add('open');drawTicket()};
 }
@@ -452,17 +452,61 @@ function cobrar(){
     S.T.tickets.push(tk);saveT();S.cart=[];S.mob=false;closeModal();render();showTicket(tk);rwQueue(tk,wa);
   };
 }
+/* ---------- canje de premios (QR de Recompensas) ---------- */
+let jsqrP;function loadJsQR(){return jsqrP||(jsqrP=new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';s.onload=()=>ok(window.jsQR);s.onerror=()=>{jsqrP=null;ko(new Error('No se pudo cargar el lector'))};document.head.append(s)}))}
+function canjearPremio(){
+  if(!S.sb)return toast('Sin conexión con Recompensas');
+  const ov=modal(`<h2>🎁 Canjear premio</h2><p class="mute small" style="margin-top:-4px">Escanea el código QR que el cliente tiene en su cuenta de Recompensas (Mi cuenta → Mis premios).</p>
+  <div id="cjCam" style="position:relative;background:#111;border-radius:14px;overflow:hidden;aspect-ratio:4/3;max-height:46vh;margin:10px 0"><video id="cjV" playsinline muted style="width:100%;height:100%;object-fit:cover"></video><p id="cjMsg" class="small" style="position:absolute;left:0;right:0;bottom:6px;margin:0;text-align:center;color:#fff">Abriendo cámara…</p></div>
+  <div id="cjRes"></div>
+  <form id="cjF" class="row" style="gap:8px;margin-top:8px"><input id="cjC" autocomplete="off" autocapitalize="characters" placeholder="O escribe el código (8 letras)" style="text-transform:uppercase;letter-spacing:2px"><button class="btn sec" style="flex:0 0 auto">Verificar</button></form>
+  <div class="row" style="margin-top:14px"><button class="btn ghost" id="cjX">Cerrar</button></div>`);
+  let stream=null,busy=false,alive=true;const V=$('#cjV'),cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+  const stopCam=()=>{alive=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null};
+  const gone=()=>!document.body.contains(ov);
+  $('#cjX').onclick=()=>{stopCam();closeModal()};ov.addEventListener('click',e=>{if(e.target===ov)stopCam()});
+  const msg=t=>{const m=$('#cjMsg');if(m)m.textContent=t};
+  async function scan(){
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg('Este equipo no tiene cámara disponible: escribe el código.');return}
+    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})}catch(e){msg('No se pudo abrir la cámara: escribe el código.');return}
+    if(gone())return stopCam();V.srcObject=stream;await V.play().catch(()=>{});msg('Apunta la cámara al código QR');
+    let det=null;try{if('BarcodeDetector' in window&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code'))det=new BarcodeDetector({formats:['qr_code']})}catch(e){}
+    let jq=null;if(!det){try{jq=await loadJsQR()}catch(e){msg('No se pudo cargar el lector: escribe el código.');return}}
+    const tick=async()=>{if(!alive||gone())return stopCam();
+      if(!busy&&V.readyState>=2){let txt=null;
+        try{if(det){const r=await det.detect(V);txt=r[0]?r[0].rawValue:null}else{const w=V.videoWidth,h=V.videoHeight,k=Math.min(1,640/w);cv.width=w*k|0;cv.height=h*k|0;cx.drawImage(V,0,0,cv.width,cv.height);const r=jq(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});txt=r?r.data:null}}catch(e){}
+        if(txt)verificar(txt)}
+      setTimeout(tick,180)};tick();
+  }
+  async function verificar(code){if(busy)return;busy=true;const R=$('#cjRes');R.innerHTML='<p class="mute">Verificando…</p>';
+    try{const{data:d,error}=await S.sb.rpc('pos_verificar_canje',{p_codigo:code});if(error)throw error;
+      if(!d.ok){R.innerHTML=`<div class="note"><b>❌ ${esc(d.motivo)}</b>${d.nombre?`<div class="small">${esc(d.nombre)} · ${esc(d.premio||'')}</div>`:''}</div>`;setTimeout(()=>{busy=false},2500);return}
+      const pr=P(d.pos_producto);stopCam();$('#cjCam').style.display='none';$('#cjF').style.display='none';
+      R.innerHTML=`<div class="total" style="background:var(--teal);display:block"><div style="font-size:14px;opacity:.9">✅ Premio válido</div><b style="font-size:22px">${esc(d.premio)}</b><div style="margin-top:4px">${esc(d.nombre)} · usa ${d.puntos} de ${d.saldo} puntos, le quedan ${d.queda}</div></div>${pr?`<p class="small mute">Se registra en la caja como ${esc(pr.nombre)} a $0 (precio ${$$(pr.precio)}, descuento por premio).</p>`:'<p class="small mute">Se registra en la caja como premio a $0.</p>'}<div class="row" style="margin-top:10px"><button class="btn ghost" id="cjOtro">Escanear otro</button><button class="btn" id="cjOk">Entregar premio</button></div>`;
+      $('#cjOtro').onclick=()=>{stopCam();closeModal();canjearPremio()};
+      $('#cjOk').onclick=async()=>{const b=$('#cjOk');b.disabled=true;b.textContent='Canjeando…';
+        const f=`${SUC(S.suc)?.codigo||'GG'}-${S.TId.slice(-4).toUpperCase()}-${String(S.T.n+1).padStart(3,'0')}`;
+        const{data:r,error:e2}=await S.sb.rpc('pos_canjear_premio',{p_codigo:d.codigo,p_sucursal:SUC(S.suc)?.nombre||S.suc,p_pos_ref:S.TId+':'+f});
+        if(e2){b.disabled=false;b.textContent='Entregar premio';return toast(e2.message||'No se pudo canjear')}
+        const p2=P(r.pos_producto),u=p2?+p2.precio:0,items=[{p:p2?p2.id:(r.pos_producto||'premio'),n:p2?p2.nombre:r.premio,q:1,u}];
+        S.T.n++;const tk={f,at:Date.now(),items,sub:u,desc:u,promos:u?[{nombre:'Premio Recompensas',monto:u}]:[],tot:0,ef:0,tj:0,rp:0,dd:0,ord:'',rec:0,c:costOf(items),by:me().nombre,wa:null,premio:{codigo:r.codigo,cliente:r.nombre,premio:r.premio,puntos:r.puntos_usados,quedan:r.puntos}};
+        S.T.tickets.push(tk);saveT();closeModal();render();showTicket(tk)};
+    }catch(e){R.innerHTML=`<p class="note">No se pudo verificar (${esc(e.message||'sin conexión')}).</p>`;busy=false}}
+  $('#cjF').onsubmit=e=>{e.preventDefault();const c=$('#cjC').value.trim();if(c){busy=false;verificar(c)}};
+  scan();
+}
 function ticketTxt(tk,suc){const L=[];const w=32;const pad=(a,b)=>a+' '.repeat(Math.max(1,w-a.length-b.length))+b;
   L.push('GAR-GAR FRAPPÉ & DONUTS',suc?.nombre||'',suc?.dir||'','-'.repeat(w),'Folio '+tk.f,dt(tk.at)+'  Atendió: '+tk.by,'-'.repeat(w));
   tk.items.forEach(i=>{L.push(`${i.q} ${i.n}`.slice(0,w));L.push(pad('',$$(i.u*i.q)))});
   L.push('-'.repeat(w),pad('Subtotal',$$(tk.sub)));(tk.promos||[]).forEach(p=>L.push(pad(p.nombre.slice(0,20),'-'+$$(p.monto))));
   L.push(pad('TOTAL',$$(tk.tot)));if(tk.rp)L.push(pad('Pagado en Rappi',$$(tk.rp)));if(tk.dd)L.push(pad('Pagado en DiDi',$$(tk.dd)));if(tk.ord)L.push('Pedido app: '+tk.ord);if(tk.tj)L.push(pad('Tarjeta',$$(tk.tj)));if(tk.ef)L.push(pad('Efectivo recibido',$$(tk.rec)),pad('Cambio',$$(tk.rec-tk.ef)));
   if(tk.cancel)L.push('*** CANCELADO ***');
+  if(tk.premio){const z=tk.premio;L.push('-'.repeat(w),'PREMIO DE RECOMPENSAS',String(z.cliente||'').toUpperCase().slice(0,w),'Canje '+z.codigo,`Usó ${z.puntos} pts · Le quedan ${z.quedan}`)}
   if(tk.rw&&tk.rw.token&&!tk.cancel){L.push('-'.repeat(w));const c=tk.rw.cliente;
     if(c)L.push(`${tk.rw.puntos} PUNTOS PARA ${c.nombre}`.toUpperCase().slice(0,w),`Llevas ${c.puntos} puntos`,c.puede?'¡Ya tienes tu premio!':`Te faltan ${c.faltan} para tu premio`);
     else L.push(`GANA ${tk.rw.puntos} PUNTOS`,'Registra tu ticket en:',`${RW_URL}/t/${tk.rw.token}`,`Código: ${tk.rw.token}`)}
   L.push('-'.repeat(w),'¡Gracias por tu visita!');return L.join('\n')}
-function showTicket(tk){modal(`<h2>${tk.cancel?'Ticket cancelado':'Venta registrada'}</h2>${tk.ef&&tk.rec>tk.ef?`<div class="total" style="background:var(--teal)"><span>Entregar cambio</span><b class="num">${$$(tk.rec-tk.ef)}</b></div>`:''}<div class="tk" data-f="${esc(tk.f)}">${esc(ticketTxt(tk,SUC(S.suc)))}</div>${!tk.rw&&!tk.cancel?'<p class="small mute" id="rwst">Generando código de Recompensas…</p>':''}${tk.wa&&!tk.cancel?`<p class="hint">📱 El ticket se enviará por WhatsApp al ${esc(tk.wa.slice(-10).replace(/(\d{3})(\d{3})(\d{4})/,'$1 $2 $3'))}</p>`:''}<div class="row" style="margin-top:14px">${S.downloads?'<button class="btn ghost" id="dl">Descargar ticket</button>':''}<button class="btn" id="ok">Listo</button></div>`);
+function showTicket(tk){modal(`<h2>${tk.cancel?'Ticket cancelado':tk.premio?'🎁 Premio canjeado':'Venta registrada'}</h2>${tk.ef&&tk.rec>tk.ef?`<div class="total" style="background:var(--teal)"><span>Entregar cambio</span><b class="num">${$$(tk.rec-tk.ef)}</b></div>`:''}<div class="tk" data-f="${esc(tk.f)}">${esc(ticketTxt(tk,SUC(S.suc)))}</div>${!tk.rw&&!tk.cancel&&!tk.premio?'<p class="small mute" id="rwst">Generando código de Recompensas…</p>':''}${tk.wa&&!tk.cancel?`<p class="hint">📱 El ticket se enviará por WhatsApp al ${esc(tk.wa.slice(-10).replace(/(\d{3})(\d{3})(\d{4})/,'$1 $2 $3'))}</p>`:''}<div class="row" style="margin-top:14px">${S.downloads?'<button class="btn ghost" id="dl">Descargar ticket</button>':''}<button class="btn" id="ok">Listo</button></div>`);
   $('#ok').onclick=closeModal;if($('#dl'))$('#dl').onclick=()=>S.downloads.save({filename:'Ticket '+tk.f+'.txt',data:ticketTxt(tk,SUC(S.suc))}).catch(()=>{})}
 
 /* ---------- turno y corte ---------- */

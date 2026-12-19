@@ -1,0 +1,660 @@
+{
+ "catalogo": {
+  "insumos": [
+   {
+    "costo": 0.0333,
+    "id": "leche",
+    "min": 6000,
+    "nombre": "Leche",
+    "unidad": "ml"
+   }
+  ],
+  "productos": [
+   {
+    "activo": true,
+    "cat": "Frappés Clásicos",
+    "color": "#c8a27a",
+    "id": "clasico",
+    "nombre": "Frappé Clásico",
+    "precio": 72,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Clásicos",
+    "color": "#d88a2f",
+    "id": "caramelo",
+    "nombre": "Frappé Caramelo",
+    "precio": 72,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Clásicos",
+    "color": "#ff8fc8",
+    "id": "chicle",
+    "nombre": "Frappé Chicle",
+    "precio": 72,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Clásicos",
+    "color": "#b8692c",
+    "id": "cajeta",
+    "nombre": "Frappé Cajeta",
+    "precio": 77,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Clásicos",
+    "color": "#4a3a3a",
+    "id": "oreo",
+    "nombre": "Frappé Oreo",
+    "precio": 77,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Clásicos",
+    "color": "#c79a6b",
+    "id": "almendras",
+    "nombre": "Frappé Almendras",
+    "precio": 83,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Clásicos",
+    "color": "#a7795a",
+    "id": "baileys",
+    "nombre": "Frappé Baileys",
+    "precio": 83,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Clásicos",
+    "color": "#3fbf8f",
+    "id": "chocomenta",
+    "nombre": "Frappé Choco Menta",
+    "precio": 88,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Clásicos",
+    "color": "#f2548a",
+    "id": "fresa",
+    "nombre": "Frappé Fresa",
+    "precio": 88,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Clásicos",
+    "color": "#d9a868",
+    "id": "mazapan",
+    "nombre": "Frappé Mazapán",
+    "precio": 94,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Clásicos",
+    "color": "#f7a1bd",
+    "id": "fresasconcrema",
+    "nombre": "Frappé Fresas con Crema",
+    "precio": 94,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Clásicos",
+    "color": "#a487d6",
+    "id": "taro",
+    "nombre": "Frappé Taro",
+    "precio": 94,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Clásicos",
+    "color": "#f2d16b",
+    "id": "rompope",
+    "nombre": "Frappé Rompope",
+    "precio": 94,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Premium",
+    "color": "#e2405a",
+    "id": "gansito",
+    "nombre": "Frappé de Gansito",
+    "precio": 94,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Premium",
+    "color": "#8a5a2b",
+    "id": "ferrero",
+    "nombre": "Frappé Ferrero",
+    "precio": 109,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Premium",
+    "color": "#5b3420",
+    "id": "magnum",
+    "nombre": "Frappé Magnum",
+    "precio": 109,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Premium",
+    "color": "#2f2a33",
+    "id": "mordiskooreo",
+    "nombre": "Frappé Mordisko Oreo",
+    "precio": 127,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Frappés Premium",
+    "color": "#e8b94a",
+    "id": "mordiskorompope",
+    "nombre": "Frappé Mordisko Rompope",
+    "precio": 127,
+    "receta": [
+     {
+      "c": 500,
+      "i": "leche"
+     }
+    ]
+   },
+   {
+    "activo": true,
+    "cat": "Bebidas Calientes",
+    "color": "#e12fb0",
+    "id": "cafevainilla",
+    "nombre": "Café Tradicional Vainilla",
+    "precio": 50,
+    "receta": []
+   },
+   {
+    "activo": true,
+    "cat": "Bebidas Calientes",
+    "color": "#13aeb3",
+    "id": "cafemoka",
+    "nombre": "Café Tradicional Moka",
+    "precio": 50,
+    "receta": []
+   },
+   {
+    "activo": true,
+    "cat": "Bebidas Calientes",
+    "color": "#c2410c",
+    "id": "abuelita",
+    "nombre": "Chocolate Abuelita Tradicional",
+    "precio": 50,
+    "receta": []
+   },
+   {
+    "activo": true,
+    "cat": "Smoothies",
+    "color": "#ef3e6b",
+    "id": "smfresa",
+    "nombre": "Smoothie Fresa",
+    "precio": 72,
+    "receta": []
+   },
+   {
+    "activo": true,
+    "cat": "Smoothies",
+    "color": "#4b5fd6",
+    "id": "smmora",
+    "nombre": "Smoothie Mora Azul",
+    "precio": 72,
+    "receta": []
+   },
+   {
+    "activo": true,
+    "cat": "Smoothies",
+    "color": "#b5651d",
+    "id": "smtamarindo",
+    "nombre": "Smoothie Tamarindo",
+    "precio": 72,
+    "receta": []
+   },
+   {
+    "activo": true,
+    "cat": "Smoothies",
+    "color": "#7cc242",
+    "id": "smmanzana",
+    "nombre": "Smoothie Manzana Verde",
+    "precio": 72,
+    "receta": []
+   },
+   {
+    "activo": true,
+    "cat": "Smoothies",
+    "color": "#f59e0b",
+    "id": "smmango",
+    "nombre": "Smoothie Mango Chamoy",
+    "precio": 72,
+    "receta": []
+   },
+   {
+    "activo": true,
+    "cat": "Donitas",
+    "color": "#ff7ac8",
+    "id": "deli",
+    "nombre": "Donitas Deli",
+    "precio": 28,
+    "receta": []
+   },
+   {
+    "activo": true,
+    "cat": "Donitas",
+    "color": "#6b3b1f",
+    "id": "megadeli",
+    "nombre": "Donitas Megadeli",
+    "precio": 50,
+    "receta": []
+   }
+  ],
+  "promos": [
+   {
+    "activo": true,
+    "cada": 1,
+    "desc": "Donitas Deli gratis en la compra de cualquier frappé",
+    "dias": [
+     1
+    ],
+    "gift": [
+     "deli"
+    ],
+    "id": "lun",
+    "m": 1,
+    "n": 2,
+    "nombre": "Lunes: Donitas Deli gratis",
+    "pct": 0,
+    "precio": 0,
+    "set": {
+     "cats": [
+      "Frappés Clásicos",
+      "Frappés Premium"
+     ],
+     "pids": []
+    },
+    "sucs": [],
+    "tipo": "regalo"
+   },
+   {
+    "activo": true,
+    "cada": 1,
+    "desc": "Frappé Premium a $89 c/u + donitas gratis",
+    "dias": [
+     2
+    ],
+    "gift": [],
+    "id": "mar",
+    "m": 1,
+    "n": 2,
+    "nombre": "Martes: Premium a $89",
+    "pct": 0,
+    "precio": 89,
+    "set": {
+     "cats": [
+      "Frappés Premium"
+     ],
+     "pids": []
+    },
+    "sucs": [],
+    "tipo": "precio"
+   },
+   {
+    "activo": true,
+    "cada": 1,
+    "desc": "Donitas Deli gratis con cada Frappé Premium",
+    "dias": [
+     2
+    ],
+    "gift": [
+     "deli"
+    ],
+    "id": "mar2",
+    "m": 1,
+    "n": 2,
+    "nombre": "Martes: donitas gratis",
+    "pct": 0,
+    "precio": 0,
+    "set": {
+     "cats": [
+      "Frappés Premium"
+     ],
+     "pids": []
+    },
+    "sucs": [],
+    "tipo": "regalo"
+   },
+   {
+    "activo": true,
+    "cada": 1,
+    "desc": "2 frappés por $159",
+    "dias": [
+     3
+    ],
+    "gift": [],
+    "id": "mie",
+    "m": 1,
+    "n": 2,
+    "nombre": "Promo Chemisse",
+    "pct": 0,
+    "precio": 159,
+    "set": {
+     "cats": [
+      "Frappés Clásicos"
+     ],
+     "pids": []
+    },
+    "sucs": [],
+    "tipo": "pack"
+   },
+   {
+    "activo": true,
+    "cada": 1,
+    "desc": "3x2 en Frappés Clásicos",
+    "dias": [
+     4
+    ],
+    "gift": [],
+    "id": "jue",
+    "m": 2,
+    "n": 3,
+    "nombre": "Jueves 3x2",
+    "pct": 0,
+    "precio": 0,
+    "set": {
+     "cats": [
+      "Frappés Clásicos"
+     ],
+     "pids": []
+    },
+    "sucs": [],
+    "tipo": "nxm"
+   },
+   {
+    "activo": true,
+    "cada": 1,
+    "desc": "2 Frappés Mordisko por $169",
+    "dias": [
+     5
+    ],
+    "gift": [],
+    "id": "vie",
+    "m": 1,
+    "n": 2,
+    "nombre": "Viernes Mordisko",
+    "pct": 0,
+    "precio": 169,
+    "set": {
+     "cats": [],
+     "pids": [
+      "mordiskooreo",
+      "mordiskorompope"
+     ]
+    },
+    "sucs": [],
+    "tipo": "pack"
+   },
+   {
+    "activo": true,
+    "cada": 1,
+    "desc": "2 Frappés Magnum por $169 + donitas gratis",
+    "dias": [
+     6
+    ],
+    "gift": [],
+    "id": "sab",
+    "m": 1,
+    "n": 2,
+    "nombre": "Sábado Magnum",
+    "pct": 0,
+    "precio": 169,
+    "set": {
+     "cats": [],
+     "pids": [
+      "magnum"
+     ]
+    },
+    "sucs": [],
+    "tipo": "pack"
+   },
+   {
+    "activo": true,
+    "cada": 2,
+    "desc": "Donitas Deli gratis por cada 2 Frappés Magnum",
+    "dias": [
+     6
+    ],
+    "gift": [
+     "deli"
+    ],
+    "id": "sab2",
+    "m": 1,
+    "n": 2,
+    "nombre": "Sábado: donitas gratis",
+    "pct": 0,
+    "precio": 0,
+    "set": {
+     "cats": [],
+     "pids": [
+      "magnum"
+     ]
+    },
+    "sucs": [],
+    "tipo": "regalo"
+   },
+   {
+    "activo": true,
+    "cada": 1,
+    "desc": "2 Smoothies por $119",
+    "dias": [
+     0
+    ],
+    "gift": [],
+    "id": "dom",
+    "m": 1,
+    "n": 2,
+    "nombre": "Domingo de Smoothies",
+    "pct": 0,
+    "precio": 119,
+    "set": {
+     "cats": [
+      "Smoothies"
+     ],
+     "pids": []
+    },
+    "sucs": [],
+    "tipo": "pack"
+   }
+  ],
+  "regalia": 4
+ },
+ "sucursales": {
+  "lista": [
+   {
+    "activa": true,
+    "codigo": "FOR",
+    "dir": "Av de los Árboles 154, Fracc. del Sur, Pachuca, Hgo.",
+    "id": "forjadores",
+    "nombre": "Gar-Gar Forjadores"
+   },
+   {
+    "activa": true,
+    "codigo": "CHA",
+    "dir": "Camino Providencia la Calera, Paseos de Chavarría, Mineral de la Reforma, Hgo.",
+    "id": "chavarria",
+    "nombre": "Gar-Gar Chavarría"
+   },
+   {
+    "activa": true,
+    "codigo": "ALA",
+    "dir": "Av. Álamo Dorado 117, Álamo Rústico, Mineral de la Reforma, Hgo.",
+    "id": "alamo",
+    "nombre": "Gar-Gar Álamo"
+   },
+   {
+    "activa": true,
+    "codigo": "TIZ",
+    "dir": "Av. Hidalgo 17, Huicalco, Tizayuca, Hgo.",
+    "id": "tizayuca",
+    "nombre": "Gar-Gar Tizayuca"
+   },
+   {
+    "activa": true,
+    "codigo": "TAM",
+    "dir": "C. Aduana 119, Zona Centro, Tampico, Tamps.",
+    "id": "tampico",
+    "nombre": "Gar-Gar Tampico"
+   },
+   {
+    "activa": true,
+    "codigo": "NAR",
+    "dir": "Uxmal 89, Narvarte Poniente, CDMX",
+    "id": "narvarte",
+    "nombre": "Gar-Gar Narvarte"
+   },
+   {
+    "activa": true,
+    "codigo": "PAC",
+    "dir": "C. Juan C. Doria 301, Centro, Pachuca, Hgo.",
+    "id": "pachucacentro",
+    "nombre": "Gar-Gar Pachuca Centro"
+   },
+   {
+    "activa": true,
+    "codigo": "TUL",
+    "dir": "Cuauhtémoc 203, Centro, Tulancingo, Hgo.",
+    "id": "tulancingo",
+    "nombre": "Gar-Gar Tulancingo"
+   },
+   {
+    "activa": true,
+    "codigo": "CSL",
+    "dir": "Av. de la Juventud 17, Cabo San Lucas, B.C.S.",
+    "id": "cabo",
+    "nombre": "Gar-Gar Cabo San Lucas"
+   },
+   {
+    "activa": true,
+    "codigo": "PUE",
+    "dir": "Calle 3 Sur 507, Centro Histórico, Puebla, Pue.",
+    "id": "puebla",
+    "nombre": "Gar-Gar Puebla Centro"
+   }
+  ]
+ },
+ "usuarios": {
+  "lista": [
+   {
+    "id": "omar",
+    "nombre": "Omar",
+    "pin": "1234",
+    "rol": "dueno",
+    "suc": ""
+   }
+  ]
+ }
+}

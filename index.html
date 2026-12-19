@@ -283,7 +283,7 @@ async function cajaOut(){try{await S.sb.auth.signOut()}catch(e){}ls.set('gg_ses'
 const RW_URL=String(window.RECOMPENSAS_URL||'recompensas.gargarfrappe.com').replace(/^https?:\/\//,'').replace(/\/+$/,'');
 let rwBusy=false;
 function rwQueue(tk,wa){
-  const job={tid:S.TId,f:tk.f,payload:{p_sucursal:SUC(S.suc)?.nombre||S.suc,p_total:tk.tot,p_items:tk.items.map(i=>({n:i.n,q:i.q,p:i.u})),p_pos_ref:S.TId+':'+tk.f,p_whatsapp:wa||null}};
+  const job={tid:S.TId,f:tk.f,payload:{p_sucursal:SUC(S.suc)?.nombre||S.suc,p_total:tk.tot,p_items:tk.items.map(i=>({n:i.n,q:i.q,p:i.u})),p_pos_ref:S.TId+':'+tk.f,p_whatsapp:wa||null,p_pedido:tk.pedido||null}};
   ls.set('gg_rw_pend',[...(ls.get('gg_rw_pend')||[]),job]);rwFlush();
 }
 async function rwFlush(){
@@ -454,7 +454,6 @@ function cobrar(){
     const items=S.cart.map(l=>({p:l.pid,n:P(l.pid).nombre,q:l.q,u:l.u}));
     const tk={f:`${code}-${S.TId.slice(-4).toUpperCase()}-${String(S.T.n).padStart(3,'0')}`,at:Date.now(),items,sub:t.sub,desc:t.desc,promos:t.pr,tot:t.tot,ef,tj,rp,dd,ord,rec:r2(rec),c:costOf(items),by:me().nombre,wa:wa||null};const pd=S.pedido;if(pd)tk.pedido=pd.codigo;
     S.T.tickets.push(tk);saveT();S.cart=[];S.pedido=null;S.mob=false;closeModal();render();showTicket(tk);rwQueue(tk,wa);
-    if(pd)S.sb.rpc('pos_pedido_cobrado',{p_codigo:pd.codigo,p_sucursal:SUC(S.suc)?.nombre||S.suc,p_pos_ref:S.TId+':'+tk.f}).then(()=>{},()=>{});
   };
 }
 /* ---------- pedidos de Recompensas (QR) ---------- */

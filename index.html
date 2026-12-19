@@ -426,8 +426,8 @@ function drawTicket(){
 function cobrar(){
   const t=cartTotals();let tipo='ef';
   const ov=modal(`<h2>Cobrar <span class="num" style="color:var(--magd)">${$$(t.tot)}</span></h2>
+  <div class="field" style="background:var(--tealf);border-radius:12px;padding:10px 12px;margin:10px 0 4px"><label for="wa" style="color:var(--teal);font-size:14px">📱 WhatsApp del cliente: le llega su ticket y suma puntos</label><input id="wa" type="tel" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="10 dígitos (opcional)"></div>
   <div class="payt">${[['ef','Efectivo'],['tj','Tarjeta'],['mx','Ambos'],['rp','Rappi'],['dd','DiDi']].map(([k,n])=>`<button data-t="${k}" class="${k===tipo?'on':''}">${n}</button>`).join('')}</div><div id="pf"></div>
-  <div class="field"><label for="wa">WhatsApp del cliente (opcional)</label><input id="wa" type="tel" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="10 dígitos, para sumarle sus puntos"></div>
   <div class="row" style="margin-top:14px"><button class="btn ghost" id="cx">Regresar</button><button class="btn" id="ok">Confirmar cobro</button></div>`);
   const draw=()=>{ov.querySelectorAll('.payt button').forEach(b=>b.classList.toggle('on',b.dataset.t===tipo));
     const pf=ov.querySelector('#pf');
@@ -448,7 +448,7 @@ function cobrar(){
     else{tj=r2(+$('#mtj').value||0);rec=+$('#mef').value||0;if(tj>t.tot)return toast('La tarjeta es mayor al total');if(tj+rec<t.tot-0.004)return toast('Falta dinero');ef=r2(t.tot-tj)}
     S.T.n++;const code=(SUC(S.suc)?.codigo||'GG');
     const items=S.cart.map(l=>({p:l.pid,n:P(l.pid).nombre,q:l.q,u:l.u}));
-    const tk={f:`${code}-${S.TId.slice(-4).toUpperCase()}-${String(S.T.n).padStart(3,'0')}`,at:Date.now(),items,sub:t.sub,desc:t.desc,promos:t.pr,tot:t.tot,ef,tj,rp,dd,ord,rec:r2(rec),c:costOf(items),by:me().nombre};
+    const tk={f:`${code}-${S.TId.slice(-4).toUpperCase()}-${String(S.T.n).padStart(3,'0')}`,at:Date.now(),items,sub:t.sub,desc:t.desc,promos:t.pr,tot:t.tot,ef,tj,rp,dd,ord,rec:r2(rec),c:costOf(items),by:me().nombre,wa:wa||null};
     S.T.tickets.push(tk);saveT();S.cart=[];S.mob=false;closeModal();render();showTicket(tk);rwQueue(tk,wa);
   };
 }
@@ -462,7 +462,7 @@ function ticketTxt(tk,suc){const L=[];const w=32;const pad=(a,b)=>a+' '.repeat(M
     if(c)L.push(`${tk.rw.puntos} PUNTOS PARA ${c.nombre}`.toUpperCase().slice(0,w),`Llevas ${c.puntos} puntos`,c.puede?'¡Ya tienes tu premio!':`Te faltan ${c.faltan} para tu premio`);
     else L.push(`GANA ${tk.rw.puntos} PUNTOS`,'Registra tu ticket en:',`${RW_URL}/t/${tk.rw.token}`,`Código: ${tk.rw.token}`)}
   L.push('-'.repeat(w),'¡Gracias por tu visita!');return L.join('\n')}
-function showTicket(tk){modal(`<h2>${tk.cancel?'Ticket cancelado':'Venta registrada'}</h2>${tk.ef&&tk.rec>tk.ef?`<div class="total" style="background:var(--teal)"><span>Entregar cambio</span><b class="num">${$$(tk.rec-tk.ef)}</b></div>`:''}<div class="tk" data-f="${esc(tk.f)}">${esc(ticketTxt(tk,SUC(S.suc)))}</div>${!tk.rw&&!tk.cancel?'<p class="small mute" id="rwst">Generando código de Recompensas…</p>':''}<div class="row" style="margin-top:14px">${S.downloads?'<button class="btn ghost" id="dl">Descargar ticket</button>':''}<button class="btn" id="ok">Listo</button></div>`);
+function showTicket(tk){modal(`<h2>${tk.cancel?'Ticket cancelado':'Venta registrada'}</h2>${tk.ef&&tk.rec>tk.ef?`<div class="total" style="background:var(--teal)"><span>Entregar cambio</span><b class="num">${$$(tk.rec-tk.ef)}</b></div>`:''}<div class="tk" data-f="${esc(tk.f)}">${esc(ticketTxt(tk,SUC(S.suc)))}</div>${!tk.rw&&!tk.cancel?'<p class="small mute" id="rwst">Generando código de Recompensas…</p>':''}${tk.wa&&!tk.cancel?`<p class="hint">📱 El ticket se enviará por WhatsApp al ${esc(tk.wa.slice(-10).replace(/(\d{3})(\d{3})(\d{4})/,'$1 $2 $3'))}</p>`:''}<div class="row" style="margin-top:14px">${S.downloads?'<button class="btn ghost" id="dl">Descargar ticket</button>':''}<button class="btn" id="ok">Listo</button></div>`);
   $('#ok').onclick=closeModal;if($('#dl'))$('#dl').onclick=()=>S.downloads.save({filename:'Ticket '+tk.f+'.txt',data:ticketTxt(tk,SUC(S.suc))}).catch(()=>{})}
 
 /* ---------- turno y corte ---------- */

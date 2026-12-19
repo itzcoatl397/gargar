@@ -568,14 +568,20 @@ function showTicket(tk,nuevo){modal(`<h2>${tk.cancel?'Ticket cancelado':tk.premi
   $('#ok').onclick=closeModal;if($('#dl'))$('#dl').onclick=()=>S.downloads.save({filename:'Ticket '+tk.f+'.txt',data:ticketTxt(tk,SUC(S.suc))}).catch(()=>{});
   $('#tprn').onclick=()=>imprimir(ticketTxt(tk,SUC(S.suc)));if($('#twa'))$('#twa').onclick=()=>waTicket(tk);
   if(nuevo&&!tk.cancel){const c=prnCfg();
-    if(c.modo==='dir'&&c.cajon&&tk.ef>0)abrirCajon();
-    if(c.auto){const t0=Date.now();const go=()=>{if(tk.rw||tk.premio||Date.now()-t0>5000)imprimir(ticketTxt(tk,SUC(S.suc)));else setTimeout(go,300)};go()}}}
+    const caj=c.cajon&&tk.ef>0&&prnModo()!=='nav';
+    if(c.auto){const t0=Date.now();const go=()=>{if(tk.rw||tk.premio||Date.now()-t0>5000)imprimir(ticketTxt(tk,SUC(S.suc)),{cajon:caj});else setTimeout(go,300)};go()}
+    else if(caj)abrirCajon()}}
 
 /* ---------- impresora térmica 58 mm (POS-5890 y compatibles ESC/POS) ---------- */
-/* Configuración por equipo: modo 'nav' (diálogo del navegador / driver de Windows) o 'dir' (directo por puerto USB/Bluetooth, sin diálogo) */
-const PRN_DEF={modo:'nav',auto:false,cajon:false,acentos:'quitar',baud:9600};
+/* Modos por equipo:
+   'bt'    Bluetooth directo desde Chrome/Edge (Web Bluetooth), sin diálogo
+   'rawbt' App RawBT en Android (Bluetooth clásico), sin diálogo
+   'dir'   Puerto COM (USB serie o Bluetooth emparejado en Windows), sin diálogo
+   'nav'   Diálogo de impresión del navegador (driver de Windows) */
+const PRN_DEF={modo:'bt',auto:false,cajon:false,acentos:'quitar',baud:9600};
 const prnCfg=()=>({...PRN_DEF,...(ls.get('gg_prn')||{})});
 const prnSave=c=>ls.set('gg_prn',c);
+const prnModo=()=>{const m=prnCfg().modo;return m==='bt'&&!('bluetooth' in navigator)?(/Android/i.test(navigator.userAgent)?'rawbt':'nav'):m};
 /* Ajusta cada línea a 32 columnas (ancho de 58 mm) */
 function prnWrap(txt,w=32){return txt.split('\n').flatMap(l=>{if(l.length<=w)return[l];const out=[];let r=l;while(r.length>w){let k=r.lastIndexOf(' ',w);if(k<w/2)k=w;out.push(r.slice(0,k).trimEnd());r=r.slice(k).trimStart()}if(r)out.push(r);return out}).join('\n')}
 function prnNav(txt){
@@ -596,28 +602,60 @@ function prnBytes(txt,c){
   out.push(0x0A,0x0A,0x0A,0x0A,0x1D,0x56,0x01);
   return new Uint8Array(out);
 }
+const CAJON=new Uint8Array([0x1B,0x70,0x00,0x19,0xFA]);
+
+/* --- Bluetooth directo (Web Bluetooth). Servicios que usan las impresoras térmicas chinas más comunes --- */
+const BT_SERV=['000018f0-0000-1000-8000-00805f9b34fb','0000ffe0-0000-1000-8000-00805f9b34fb','0000ff00-0000-1000-8000-00805f9b34fb','0000ae30-0000-1000-8000-00805f9b34fb','0000fee7-0000-1000-8000-00805f9b34fb','0000ffb0-0000-1000-8000-00805f9b34fb','0000ff10-0000-1000-8000-00805f9b34fb','e7810a71-73ae-499d-8c15-faa9aef0c3f2','49535343-fe7d-4ae5-8fa9-9fafd205e455'];
+let btDev=null,btChar=null;
+async function btFindChar(dev){
+  const g=dev.gatt.connected?dev.gatt:await dev.gatt.connect();
+  for(const sv of await g.getPrimaryServices()){let cs=[];try{cs=await sv.getCharacteristics()}catch(e){continue}
+    const w=cs.find(c=>c.properties.writeWithoutResponse)||cs.find(c=>c.properties.write);if(w)return w}
+  throw new Error('La impresora no tiene un canal de impresión por Bluetooth compatible. Usa el modo RawBT (Android) o Puerto COM (Windows).');
+}
+async function btConectar(ask){
+  if(!('bluetooth' in navigator))throw new Error('Este navegador no tiene Bluetooth directo. Usa Chrome o Edge; en Android también puedes usar el modo RawBT.');
+  if(btChar&&btDev?.gatt.connected)return btChar;
+  if(!btDev&&navigator.bluetooth.getDevices){const ds=await navigator.bluetooth.getDevices().catch(()=>[]);const id=prnCfg().btId;btDev=ds.find(d=>d.id===id)||null}
+  if(!btDev){if(!ask)throw new Error('Toca "Conectar impresora" en Turno y corte → Impresora.');
+    btDev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:BT_SERV});
+    prnSave({...prnCfg(),btId:btDev.id,btNom:btDev.name||'Impresora'});
+    btDev.addEventListener('gattserverdisconnected',()=>{btChar=null})}
+  btChar=await btFindChar(btDev);return btChar;
+}
+async function btEnviar(bytes,ask){
+  const ch=await btConectar(ask);const n=ch.properties.writeWithoutResponse?100:180;
+  for(let i=0;i<bytes.length;i+=n){const part=bytes.slice(i,i+n);
+    if(ch.properties.writeWithoutResponse){await ch.writeValueWithoutResponse(part);await new Promise(r=>setTimeout(r,25))}
+    else await ch.writeValueWithResponse(part)}
+}
+/* --- App RawBT (Android): recibe los bytes y los manda por Bluetooth clásico --- */
+function rawbtEnviar(bytes){let b='';for(let i=0;i<bytes.length;i++)b+=String.fromCharCode(bytes[i]);
+  location.href='intent:base64,'+btoa(b)+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;'}
+/* --- Puerto COM (Web Serial) --- */
 let prnPort=null;
 async function prnGetPort(ask){
-  if(!('serial' in navigator))throw new Error('Este navegador no permite impresión directa. Usa Chrome o Edge en computadora, o el modo "Navegador".');
+  if(!('serial' in navigator))throw new Error('Este navegador no permite puerto COM. Usa Chrome o Edge en computadora.');
   if(prnPort)return prnPort;
   const ps=await navigator.serial.getPorts();if(ps.length){prnPort=ps[0];return prnPort}
-  if(!ask)throw new Error('Primero conecta la impresora en Turno y corte → Impresora.');
+  if(!ask)throw new Error('Toca "Conectar impresora" en Turno y corte → Impresora.');
   prnPort=await navigator.serial.requestPort();return prnPort;
 }
-async function prnDirect(bytes,ask){
+async function serialEnviar(bytes,ask){
   const c=prnCfg();const port=await prnGetPort(ask);
   if(!port.readable)await port.open({baudRate:+c.baud||9600});
   const w=port.writable.getWriter();try{for(let i=0;i<bytes.length;i+=512){await w.write(bytes.slice(i,i+512))}}finally{w.releaseLock()}
 }
-const CAJON=new Uint8Array([0x1B,0x70,0x00,0x19,0xFA]);
+async function prnRaw(bytes,ask){const m=prnModo();
+  if(m==='bt')return btEnviar(bytes,ask);if(m==='rawbt')return rawbtEnviar(bytes);if(m==='dir')return serialEnviar(bytes,ask);
+  throw new Error('El modo "Con driver" no puede mandar comandos directos.')}
 async function imprimir(txt,{cajon=false}={}){
-  const c=prnCfg();const t=prnWrap(txt);
-  if(c.modo==='dir'){
-    try{const b=prnBytes(t,c);await prnDirect(cajon&&c.cajon?new Uint8Array([...CAJON,...b]):b,false);toast('Ticket impreso')}
-    catch(e){prnPort=null;toast('No se pudo imprimir directo: '+(e.message||e)+' Se abre la impresión normal.');prnNav(t)}
-  }else prnNav(t);
+  const c=prnCfg(),m=prnModo(),t=prnWrap(txt);
+  if(m==='nav')return prnNav(t);
+  try{const b=prnBytes(t,c);await prnRaw(cajon&&c.cajon?new Uint8Array([...CAJON,...b]):b,false);if(m!=='rawbt')toast('Ticket impreso')}
+  catch(e){if(m==='dir')prnPort=null;toast('No se pudo imprimir: '+(e.message||e))}
 }
-async function abrirCajon(){try{await prnDirect(CAJON,false);toast('Cajón abierto')}catch(e){toast('Para abrir el cajón conecta la impresora en modo directo ('+(e.message||e)+')')}}
+async function abrirCajon(){try{await prnRaw(CAJON,false);toast('Cajón abierto')}catch(e){toast('No se pudo abrir el cajón: '+(e.message||e))}}
 /* Enviar el ticket por WhatsApp desde este equipo (abre WhatsApp con el texto listo) */
 function waTicket(tk){
   let n=(tk.wa||'').replace(/\D/g,'');
@@ -627,22 +665,32 @@ function waTicket(tk){
   window.open('https://wa.me/'+n+'?text='+encodeURIComponent('```\n'+ticketTxt(tk,SUC(S.suc))+'\n```'),'_blank','noopener');
 }
 /* Panel de configuración (Turno y corte) */
-function prnPanel(){const c=prnCfg();const dirOk='serial' in navigator;
-  return `<div class="panel" style="margin-top:16px"><h2>Impresora de tickets (58 mm)</h2><p class="small mute" style="margin-top:-4px">Se guarda en este equipo. Probada para impresoras térmicas tipo POS-5890 (USB y Bluetooth).</p>
-  <div class="field"><label>¿Cómo está conectada?</label><div class="seg" id="pmodo"><button data-m="nav" class="${c.modo==='nav'?'on':''}">Con driver (navegador)</button><button data-m="dir" class="${c.modo==='dir'?'on':''}" ${dirOk?'':'disabled title="Solo Chrome o Edge en computadora"'}>Directo USB / Bluetooth</button></div></div>
-  ${c.modo==='nav'?`<p class="small">Imprime con el diálogo del navegador. Instala el driver "POS-58" de la impresora en Windows, elígela como impresora, papel 58 mm y márgenes "Ninguno". Para que imprima sin preguntar, abre Chrome con <code>--kiosk-printing</code>.</p>`
-   :`<p class="small">Imprime sin diálogo. USB: necesita que la impresora aparezca como puerto COM (driver serie/virtual COM). Bluetooth: emparéjala en Windows (PIN 0000 o 1234) y elige su puerto COM al conectar.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sec sm" id="pcon" style="flex:0 0 auto">${S._prnOk?'Cambiar impresora':'Conectar impresora'}</button><div class="field" style="flex:0 1 160px;margin:0"><label for="pbaud" class="small">Velocidad</label><select id="pbaud">${[9600,19200,38400,57600,115200].map(b=>`<option ${+c.baud===b?'selected':''}>${b}</option>`).join('')}</select></div><div class="field" style="flex:0 1 200px;margin:0"><label for="pac" class="small">Acentos y ñ</label><select id="pac"><option value="quitar" ${c.acentos==='quitar'?'selected':''}>Quitar acentos (seguro)</option><option value="cp850" ${c.acentos==='cp850'?'selected':''}>Imprimir acentos (CP850)</option></select></div></div>
-   <label style="display:flex;gap:6px;align-items:center;font-weight:700;margin:10px 0 0"><input type="checkbox" id="pcaj" ${c.cajon?'checked':''}> Abrir el cajón de dinero al cobrar en efectivo (cajón conectado al puerto CASH)</label>`}
+function prnPanel(){const c=prnCfg(),m=prnModo(),bt='bluetooth' in navigator,ser='serial' in navigator,and=/Android/i.test(navigator.userAgent);
+  const opc=[['bt','Bluetooth directo',bt,'Tu navegador no tiene Bluetooth directo'],['rawbt','App RawBT (Android)',and,'Solo en Android'],['dir','Puerto COM',ser,'Solo Chrome o Edge en computadora'],['nav','Con driver',true,'']];
+  const ayuda={bt:`<p class="small">Imprime directo, sin diálogo. Enciende la impresora y el Bluetooth del equipo, toca <b>Conectar impresora</b> y elige la impresora en la lista (suele llamarse <b>POS-58</b>, <b>BlueTooth Printer</b> o <b>MPT</b>). Si no aparece o marca "no compatible", usa <b>RawBT</b> (Android) o <b>Puerto COM</b> (Windows).</p>${c.btNom?`<p class="small">Impresora: <b>${esc(c.btNom)}</b> ${btDev?.gatt?.connected?'· conectada':'· toca Conectar si no imprime'}</p>`:''}`,
+    rawbt:`<p class="small">Para tablets y celulares Android. 1) Instala <b>RawBT</b> desde Play Store. 2) Empareja la impresora en Ajustes → Bluetooth (PIN <b>0000</b> o <b>1234</b>). 3) En RawBT elige la impresora, papel 58 mm. Después el POS imprime en RawBT sin diálogo.</p>`,
+    dir:`<p class="small">Windows: empareja la impresora en Configuración → Bluetooth (PIN 0000 o 1234). Windows le asigna un puerto COM; toca <b>Conectar impresora</b> y elige ese puerto. También sirve para USB con driver serie.</p>`,
+    nav:`<p class="small">Imprime con el diálogo del navegador. Necesita el driver "POS-58" instalado en Windows, papel 58 mm y márgenes "Ninguno".</p>`};
+  return `<div class="panel" style="margin-top:16px"><h2>Impresora de tickets (58 mm)</h2><p class="small mute" style="margin-top:-4px">Se guarda en este equipo. Para impresoras térmicas tipo POS-5890 (USB y Bluetooth).</p>
+  <div class="field"><label>¿Cómo se conecta?</label><div class="seg" id="pmodo" style="flex-wrap:wrap">${opc.map(([k,n,ok,why])=>`<button data-m="${k}" class="${m===k?'on':''}" ${ok?'':`disabled title="${why}"`}>${n}</button>`).join('')}</div></div>
+  ${ayuda[m]}
+  ${m==='bt'||m==='dir'?`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><button class="btn sec sm" id="pcon" style="flex:0 0 auto">Conectar impresora</button>${m==='dir'?`<div class="field" style="flex:0 1 160px;margin:0"><label for="pbaud" class="small">Velocidad</label><select id="pbaud">${[9600,19200,38400,57600,115200].map(b=>`<option ${+c.baud===b?'selected':''}>${b}</option>`).join('')}</select></div>`:''}</div>`:''}
+  ${m!=='nav'?`<div class="field" style="max-width:240px;margin-top:10px"><label for="pac" class="small">Acentos y ñ</label><select id="pac"><option value="quitar" ${c.acentos==='quitar'?'selected':''}>Quitar acentos (seguro)</option><option value="cp850" ${c.acentos==='cp850'?'selected':''}>Imprimir acentos (CP850)</option></select></div>
+  <label style="display:flex;gap:6px;align-items:center;font-weight:700;margin:10px 0 0"><input type="checkbox" id="pcaj" ${c.cajon?'checked':''}> Abrir el cajón de dinero al cobrar en efectivo (cajón en el puerto CASH)</label>`:''}
   <label style="display:flex;gap:6px;align-items:center;font-weight:700;margin:10px 0 0"><input type="checkbox" id="pauto" ${c.auto?'checked':''}> Imprimir el ticket automáticamente al cobrar</label>
-  <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn sm" id="ptest" style="flex:0 0 auto">Imprimir prueba</button>${c.modo==='dir'?'<button class="btn ghost sm" id="pcj" style="flex:0 0 auto">Abrir cajón</button>':''}</div></div>`}
-function prnBind(){const c=prnCfg();const set=k=>v=>{prnSave({...prnCfg(),[k]:v})};
+  <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn sm" id="ptest" style="flex:0 0 auto">Imprimir prueba</button>${m!=='nav'?'<button class="btn ghost sm" id="pcj" style="flex:0 0 auto">Abrir cajón</button>':''}</div></div>`}
+function prnBind(){const set=k=>v=>{prnSave({...prnCfg(),[k]:v})};
   if(!$('#pmodo'))return;
-  $('#pmodo').onclick=e=>{const m=e.target.dataset.m;if(m){set('modo')(m);render()}};
+  $('#pmodo').onclick=e=>{const m=e.target.dataset.m;if(m&&!e.target.disabled){set('modo')(m);render()}};
   if($('#pauto'))$('#pauto').onchange=e=>set('auto')(e.target.checked);
   if($('#pcaj'))$('#pcaj').onchange=e=>set('cajon')(e.target.checked);
   if($('#pbaud'))$('#pbaud').onchange=async e=>{set('baud')(+e.target.value);if(prnPort?.readable){try{await prnPort.close()}catch(x){}}};
   if($('#pac'))$('#pac').onchange=e=>set('acentos')(e.target.value);
-  if($('#pcon'))$('#pcon').onclick=async()=>{try{if(prnPort?.readable){try{await prnPort.close()}catch(x){}}prnPort=await navigator.serial.requestPort();await prnPort.open({baudRate:+prnCfg().baud||9600});S._prnOk=true;toast('Impresora conectada');render()}catch(e){if(e.name!=='NotFoundError')toast('No se pudo conectar: '+(e.message||e))}};
+  if($('#pcon'))$('#pcon').onclick=async()=>{const b=$('#pcon');b.disabled=true;b.textContent='Conectando…';
+    try{if(prnModo()==='bt'){try{btDev?.gatt?.disconnect()}catch(x){}btDev=null;btChar=null;await btConectar(true)}
+      else{if(prnPort?.readable){try{await prnPort.close()}catch(x){}}prnPort=await navigator.serial.requestPort();await prnPort.open({baudRate:+prnCfg().baud||9600})}
+      toast('Impresora conectada');render()}
+    catch(e){b.disabled=false;b.textContent='Conectar impresora';if(e.name!=='NotFoundError')toast('No se pudo conectar: '+(e.message||e))}};
   if($('#pcj'))$('#pcj').onclick=abrirCajon;
   $('#ptest').onclick=()=>imprimir(['GAR-GAR FRAPPÉ & DONUTS','Prueba de impresora','-'.repeat(32),'Acentos: á é í ó ú ñ ¿¡','12345678901234567890123456789012','Si esta línea cabe completa, el ancho es correcto.','-'.repeat(32),dt(Date.now())].join('\n'));
 }

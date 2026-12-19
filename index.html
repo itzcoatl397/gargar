@@ -197,7 +197,14 @@ const evSuc=suc=>(S.cat.eventos||[]).find(e=>e.activo&&e.suc===suc);
 /* Si la sucursal tiene un evento activo, la caja solo vende los productos del evento; si no, el menú normal (sin productos de evento) */
 function prodsCaja(){const ev=evSuc(S.suc);return S.cat.productos.filter(p=>p.activo!==false&&(ev?(ev.pids||[]).includes(p.id):!p.soloEvento))}
 function inSet(set,p){return !!set&&((set.cats||[]).includes(p.cat)||(set.pids||[]).includes(p.id))}
-function promosHoy(sucId,day=new Date().getDay()){return (S.cat.promos||[]).filter(x=>x.activo!==false&&(x.dias||[]).includes(day)&&(!x.sucs||!x.sucs.length||x.sucs.includes(sucId)))}
+const fdia=s=>new Date(s+'T12:00').toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'});
+const nDias=(a,b)=>Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5)+1;
+/* Estado de la vigencia: vigente, proxima, vencida o sin (promociones viejas sin fechas) */
+function vigEstado(x,hoy=ymd(Date.now())){if(!x.desde||!x.hasta)return'sin';return hoy<x.desde?'proxima':hoy>x.hasta?'vencida':'vigente'}
+function vigTxt(x){return x.desde&&x.hasta?`Del ${fdia(x.desde)} al ${fdia(x.hasta)} (${nDias(x.desde,x.hasta)} día${nDias(x.desde,x.hasta)===1?'':'s'})`:'Sin vigencia: edítala y ponle fechas'}
+const diasTxt=x=>(x.dias||[]).length===7?'Todos los días':[1,2,3,4,5,6,0].filter(d=>(x.dias||[]).includes(d)).map(d=>DIAS[d]).join(', ');
+const sucsTxt=x=>x.sucs&&x.sucs.length?x.sucs.map(s=>SUC(s)?.nombre||s).join(', '):'Todas las sucursales';
+function promosHoy(sucId,day=new Date().getDay()){const hoy=ymd(Date.now());return (S.cat.promos||[]).filter(x=>x.activo!==false&&(x.dias||[]).includes(day)&&(!x.sucs||!x.sucs.length||x.sucs.includes(sucId))&&(vigEstado(x,hoy)==='vigente'||vigEstado(x,hoy)==='sin'))}
 function setTxt(set){const a=[...(set?.cats||[]),...(set?.pids||[]).map(id=>P(id)?.nombre||id)];return a.join(', ')||'—'}
 
 /* promo engine: returns lines [{nombre,monto}] */
@@ -403,7 +410,7 @@ function vCaja(){
 function drawMenu(){
   const area=$('#menuArea');const qq=S.q.trim().toLowerCase();
   if(S.catSel==='__promo'&&!qq){
-    area.innerHTML=promosHoy(S.suc).map(pr=>{const ps=prodsCaja().filter(p=>inSet(pr.set,p)||(pr.gift||[]).includes(p.id));return `<div class="panel" style="margin-bottom:12px"><h3>${esc(pr.nombre)}</h3><p class="mute small" style="margin-top:-4px">${esc(pr.desc||'')}</p><div class="menu">${ps.map(card).join('')}</div></div>`}).join('');
+    area.innerHTML=promosHoy(S.suc).map(pr=>{const ps=prodsCaja().filter(p=>inSet(pr.set,p)||(pr.gift||[]).includes(p.id));return `<div class="panel" style="margin-bottom:12px"><h3>${esc(pr.nombre)}</h3><p class="mute small" style="margin-top:-4px">${esc(pr.desc||'')}</p><p class="small" style="margin-top:-6px">${pr.hasta?`Válida hasta el ${esc(fdia(pr.hasta))}`:''} · ${esc(sucsTxt(pr))}</p><div class="menu">${ps.map(card).join('')}</div></div>`}).join('');
   }else{
     const ps=prodsCaja().filter(p=>qq?p.nombre.toLowerCase().includes(qq):p.cat===S.catSel);
     area.innerHTML=ps.length?`<div class="menu">${ps.map(card).join('')}</div>`:'<p class="empty">No hay productos que coincidan.</p>';
@@ -653,35 +660,39 @@ function vPromos(){
   const list=(S.cat.promos||[]).filter(p=>own||!p.sucs?.length||p.sucs.includes(me().suc));
   const order=d=>(d+6)%7;
   list.sort((a,b)=>order(Math.min(...(a.dias||[7])))-order(Math.min(...(b.dias||[7]))));
-  v.innerHTML=`<div class="row" style="justify-content:space-between;align-items:center"><div><h1>Promociones</h1><p class="mute" style="margin:0">Se dan de alta una vez y la caja las aplica sola el día que toca.</p></div><button class="btn" id="np" style="flex:0 0 auto">Nueva promoción</button></div>
-  <div class="panel" style="margin-top:14px">${list.length?list.map(p=>{const mine=own||(p.sucs||[]).includes(me().suc);return `<div class="promocard"><div class="day ${(p.dias||[]).includes(today)?'today':''}">${(p.dias||[]).length===7?'Diario':(p.dias||[]).map(d=>DIA3[d]).join('<br>')}</div><div><b>${esc(p.nombre)}</b> ${p.activo===false?'<span class="tag w">Pausada</span>':''}<div class="small">${esc(p.desc||'')}</div><div class="small mute">${esc(TIPOS[p.tipo])} · ${esc(setTxt(p.set))} · ${p.sucs?.length?esc(p.sucs.map(s=>SUC(s)?.nombre).join(', ')):'Todas las sucursales'}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${mine?`<button class="btn ghost sm" data-e="${esc(p.id)}">Editar</button><button class="btn ghost sm" data-t="${esc(p.id)}">${p.activo===false?'Activar':'Pausar'}</button>`:'<span class="tag">De la franquicia</span>'}</div></div>`}).join(''):'<p class="empty">No hay promociones.</p>'}</div>`;
+  v.innerHTML=`<div class="row" style="justify-content:space-between;align-items:center"><div><h1>Promociones</h1><p class="mute" style="margin:0">Cada promoción lleva vigencia, días y sucursales. La caja la aplica sola solo dentro de su vigencia.</p></div><button class="btn" id="np" style="flex:0 0 auto">Nueva promoción</button></div>
+  <div class="panel" style="margin-top:14px">${list.length?list.map(p=>{const mine=own||(p.sucs||[]).includes(me().suc);return `<div class="promocard"><div class="day ${(p.dias||[]).includes(today)?'today':''}">${(p.dias||[]).length===7?'Diario':(p.dias||[]).map(d=>DIA3[d]).join('<br>')}</div><div><b>${esc(p.nombre)}</b> ${p.activo===false?'<span class="tag w">Pausada</span>':''}${{vigente:'<span class="tag">Vigente</span>',proxima:'<span class="tag">Próxima</span>',vencida:'<span class="tag w">Vencida</span>',sin:'<span class="tag w">Falta vigencia</span>'}[vigEstado(p)]}<div class="small">${esc(p.desc||'')}</div><div class="small"><b>Vigencia:</b> ${esc(vigTxt(p))}</div><div class="small"><b>Días:</b> ${esc(diasTxt(p))} · <b>Sucursales:</b> ${esc(sucsTxt(p))}</div><div class="small mute">${esc(TIPOS[p.tipo])} · ${esc(setTxt(p.set))}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${mine?`<button class="btn ghost sm" data-e="${esc(p.id)}">Editar</button><button class="btn ghost sm" data-t="${esc(p.id)}">${p.activo===false?'Activar':'Pausar'}</button>`:'<span class="tag">De la franquicia</span>'}</div></div>`}).join(''):'<p class="empty">No hay promociones.</p>'}</div>`;
   $('#np').onclick=()=>promoForm(null);
   v.querySelector('.panel').onclick=e=>{const id=e.target.dataset.e||e.target.dataset.t;if(!id)return;const p=S.cat.promos.find(x=>x.id===id);if(e.target.dataset.e)return promoForm(p);p.activo=p.activo===false;saveCfg('catalogo',S.cat);render()};
 }
 function promoForm(p){
-  const own=isOwner();const x=p?JSON.parse(JSON.stringify(p)):{id:'pr'+uid(),nombre:'',desc:'',dias:[new Date().getDay()],tipo:'pack',n:2,m:1,precio:0,pct:10,set:{cats:[],pids:[]},gift:[],cada:1,sucs:own?[]:[me().suc],activo:true};
-  const prods=S.cat.productos.filter(p=>p.activo!==false);
+  const own=isOwner();const x=p?JSON.parse(JSON.stringify(p)):{id:'pr'+uid(),nombre:'',desc:'',dias:[new Date().getDay()],tipo:'pack',n:2,m:1,precio:0,pct:10,set:{cats:[],pids:[]},gift:[],cada:1,sucs:own?null:[me().suc],activo:true,desde:ymd(Date.now()),hasta:''};
+  const prods=S.cat.productos.filter(p=>p.activo!==false);const todas=p?!(x.sucs&&x.sucs.length):false;
   const ov=modal(`<h2>${p?'Editar':'Nueva'} promoción</h2>
   <div class="field"><label for="pn">Nombre</label><input id="pn" value="${esc(x.nombre)}" placeholder="Ej. Jueves 3x2"></div>
   <div class="field"><label for="pd">Descripción para la caja</label><input id="pd" value="${esc(x.desc)}"></div>
-  <div class="field"><label>Días</label><div class="days">${[1,2,3,4,5,6,0].map(d=>`<label><input type="checkbox" data-d="${d}" ${x.dias.includes(d)?'checked':''}>${DIA3[d]}</label>`).join('')}</div></div>
+  <div class="row"><div class="field"><label for="pfd">Válida desde *</label><input id="pfd" type="date" value="${esc(x.desde||'')}"></div><div class="field"><label for="pfh">Hasta *</label><input id="pfh" type="date" value="${esc(x.hasta||'')}"></div></div><p class="small" id="pvig" style="margin:-4px 0 8px;color:var(--teal);font-weight:700"></p>
+  <div class="field"><label>Días de la semana *</label><div class="days">${[1,2,3,4,5,6,0].map(d=>`<label><input type="checkbox" data-d="${d}" ${x.dias.includes(d)?'checked':''}>${DIA3[d]}</label>`).join('')}</div></div>
   <div class="field"><label for="pt">Tipo</label><select id="pt">${Object.entries(TIPOS).map(([k,n])=>`<option value="${k}" ${x.tipo===k?'selected':''}>${n}</option>`).join('')}</select></div>
   <div class="row" id="pparams"></div>
   <div class="field"><label id="setl">Aplica a</label><div class="chk">${cats().map(c=>`<label><input type="checkbox" data-c="${esc(c)}" ${x.set.cats.includes(c)?'checked':''}>${esc(c)}</label>`).join('')}</div><details style="margin-top:6px"><summary class="small ghostlink">o productos sueltos</summary><div class="chk" style="margin-top:6px">${prods.map(q=>`<label><input type="checkbox" data-sp="${esc(q.id)}" ${x.set.pids.includes(q.id)?'checked':''}>${esc(q.nombre)}</label>`).join('')}</div></details></div>
   <div class="field" id="giftf"><label>Producto de regalo</label><div class="chk">${prods.map(q=>`<label><input type="checkbox" data-g="${esc(q.id)}" ${x.gift.includes(q.id)?'checked':''}>${esc(q.nombre)}</label>`).join('')}</div></div>
-  ${own?`<div class="field"><label for="ps">Sucursal</label><select id="ps"><option value="">Todas las sucursales</option>${S.sucs.map(s=>`<option value="${esc(s.id)}" ${x.sucs[0]===s.id&&x.sucs.length===1?'selected':''}>${esc(s.nombre)}</option>`).join('')}</select></div>`:`<p class="small mute">Solo aplica en ${esc(SUC(me().suc)?.nombre)}.</p>`}
+  ${own?`<div class="field"><label>Sucursales donde es válida *</label><label style="display:flex;gap:6px;align-items:center;font-weight:700;margin:4px 0"><input type="checkbox" id="psall" ${todas?'checked':''}> Todas las sucursales</label><div class="chk" id="pslist">${S.sucs.map(s=>`<label><input type="checkbox" data-s="${esc(s.id)}" ${!todas&&(x.sucs||[]).includes(s.id)?'checked':''}>${esc(s.nombre)}</label>`).join('')}</div></div>`:`<p class="small mute">Solo aplica en ${esc(SUC(me().suc)?.nombre)}.</p>`}
   <div class="row" style="margin-top:12px">${p?'<button class="btn ghost" id="pdel">Borrar</button>':''}<button class="btn ghost" id="cx">Cancelar</button><button class="btn" id="ok">Guardar</button></div>`);
   const params=()=>{const t=$('#pt').value;const pp=$('#pparams');
     pp.innerHTML=t==='pack'?`<div class="field"><label for="xn">Piezas</label><input id="xn" type="number" value="${x.n}"></div><div class="field"><label for="xp">Por</label><input id="xp" type="number" value="${x.precio}"></div>`:t==='nxm'?`<div class="field"><label for="xn">Lleva</label><input id="xn" type="number" value="${x.n<2?3:x.n}"></div><div class="field"><label for="xm">Paga</label><input id="xm" type="number" value="${x.m}"></div>`:t==='precio'?`<div class="field"><label for="xp">Precio por pieza</label><input id="xp" type="number" value="${x.precio}"></div>`:t==='pct'?`<div class="field"><label for="xc">Descuento %</label><input id="xc" type="number" value="${x.pct}"></div>`:`<div class="field"><label for="xd">Un regalo por cada</label><input id="xd" type="number" value="${x.cada}"></div>`;
     $('#giftf').hidden=t!=='regalo';$('#setl').textContent=t==='regalo'?'Al comprar':'Aplica a'};
   $('#pt').onchange=params;params();$('#cx').onclick=closeModal;
+  const vig=()=>{const a=$('#pfd').value,b=$('#pfh').value;$('#pvig').textContent=a&&b?(b<a?'La fecha final es antes que la inicial':vigTxt({desde:a,hasta:b})):'Elige las dos fechas de la vigencia'};$('#pfd').oninput=vig;$('#pfh').oninput=vig;vig();
+  if($('#psall')){const sync=()=>{const on=$('#psall').checked;$('#pslist').style.opacity=on?.4:1;ov.querySelectorAll('[data-s]').forEach(c=>{c.disabled=on;if(on)c.checked=false})};$('#psall').onchange=sync;sync()}
   if($('#pdel'))$('#pdel').onclick=()=>{S.cat.promos=S.cat.promos.filter(y=>y.id!==x.id);saveCfg('catalogo',S.cat);closeModal();render()};
   $('#ok').onclick=()=>{x.nombre=$('#pn').value.trim();if(!x.nombre)return toast('Ponle nombre');x.desc=$('#pd').value.trim();x.tipo=$('#pt').value;
-    x.dias=[...ov.querySelectorAll('[data-d]:checked')].map(e=>+e.dataset.d);if(!x.dias.length)return toast('Elige al menos un día');
+    x.desde=$('#pfd').value;x.hasta=$('#pfh').value;if(!x.desde||!x.hasta)return toast('Pon la vigencia: fecha de inicio y fecha final');if(x.hasta<x.desde)return toast('La fecha final no puede ser antes que la inicial');
+    x.dias=[...ov.querySelectorAll('[data-d]:checked')].map(e=>+e.dataset.d);if(!x.dias.length)return toast('Elige al menos un día de la semana');
     x.set={cats:[...ov.querySelectorAll('[data-c]:checked')].map(e=>e.dataset.c),pids:[...ov.querySelectorAll('[data-sp]:checked')].map(e=>e.dataset.sp)};if(!x.set.cats.length&&!x.set.pids.length)return toast('Elige a qué productos aplica');
     x.gift=[...ov.querySelectorAll('[data-g]:checked')].map(e=>e.dataset.g);if(x.tipo==='regalo'&&!x.gift.length)return toast('Elige el regalo');
     const g=id=>+($('#'+id)?.value||0);if($('#xn'))x.n=g('xn');if($('#xm'))x.m=g('xm');if($('#xp'))x.precio=g('xp');if($('#xc'))x.pct=g('xc');if($('#xd'))x.cada=g('xd')||1;
-    if(own)x.sucs=$('#ps').value?[$('#ps').value]:[];
+    if(own){const sel=[...ov.querySelectorAll('[data-s]:checked')].map(e=>e.dataset.s);if(!$('#psall').checked&&!sel.length)return toast('Elige en qué sucursales es válida (o Todas)');x.sucs=$('#psall').checked?[]:sel}
     const i=S.cat.promos.findIndex(y=>y.id===x.id);if(i>=0)S.cat.promos[i]=x;else S.cat.promos.push(x);saveCfg('catalogo',S.cat);closeModal();render();toast('Promoción guardada')};
 }
 

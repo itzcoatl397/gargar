@@ -460,7 +460,7 @@ function cobrar(){
     S.T.n++;const code=(SUC(S.suc)?.codigo||'GG');
     const items=S.cart.map(l=>({p:l.pid,n:P(l.pid).nombre,q:l.q,u:l.u}));
     const tk={f:`${code}-${S.TId.slice(-4).toUpperCase()}-${String(S.T.n).padStart(3,'0')}`,at:Date.now(),items,sub:t.sub,desc:t.desc,promos:t.pr,tot:t.tot,ef,tj,rp,dd,ord,rec:r2(rec),c:costOf(items),by:me().nombre,wa:wa||null};const pd=S.pedido;if(pd)tk.pedido=pd.codigo;const evT=evSuc(S.suc);if(evT)tk.ev={id:evT.id,n:evT.nombre};
-    S.T.tickets.push(tk);saveT();S.cart=[];S.pedido=null;S.mob=false;closeModal();render();showTicket(tk);rwQueue(tk,wa);
+    S.T.tickets.push(tk);saveT();S.cart=[];S.pedido=null;S.mob=false;closeModal();render();showTicket(tk,true);rwQueue(tk,wa);
   };
 }
 /* ---------- pedidos de Recompensas (QR) ---------- */
@@ -545,7 +545,7 @@ function canjearPremio(){
         if(e2){b.disabled=false;b.textContent='Entregar premio';return toast(e2.message||'No se pudo canjear')}
         const p2=P(r.pos_producto),u=p2?+p2.precio:0,items=[{p:p2?p2.id:(r.pos_producto||'premio'),n:p2?p2.nombre:r.premio,q:1,u}];
         S.T.n++;const tk={f,at:Date.now(),items,sub:u,desc:u,promos:u?[{nombre:'Premio Recompensas',monto:u}]:[],tot:0,ef:0,tj:0,rp:0,dd:0,ord:'',rec:0,c:costOf(items),by:me().nombre,wa:null,premio:{codigo:r.codigo,cliente:r.nombre,premio:r.premio,puntos:r.puntos_usados,quedan:r.puntos}};const evT=evSuc(S.suc);if(evT)tk.ev={id:evT.id,n:evT.nombre};
-        S.T.tickets.push(tk);saveT();closeModal();render();showTicket(tk)};
+        S.T.tickets.push(tk);saveT();closeModal();render();showTicket(tk,true)};
     }catch(e){R.innerHTML=`<p class="note">No se pudo verificar (${esc(e.message||'sin conexión')}).</p>`;busy=false}}
   $('#cjF').onsubmit=e=>{e.preventDefault();const c=$('#cjC').value.trim();if(c){busy=false;verificar(c)}};
   scan();
@@ -563,9 +563,88 @@ function ticketTxt(tk,suc){const L=[];const w=32;const pad=(a,b)=>a+' '.repeat(M
     if(c)L.push(`${tk.rw.puntos} PUNTOS PARA ${c.nombre}`.toUpperCase().slice(0,w),`Llevas ${c.puntos} puntos`,c.puede?'¡Ya tienes tu premio!':`Te faltan ${c.faltan} para tu premio`);
     else L.push(`GANA ${tk.rw.puntos} PUNTOS`,'Registra tu ticket en:',`${RW_URL}/t/${tk.rw.token}`,`Código: ${tk.rw.token}`)}
   L.push('-'.repeat(w),'¡Gracias por tu visita!');return L.join('\n')}
-function showTicket(tk){modal(`<h2>${tk.cancel?'Ticket cancelado':tk.premio?'🎁 Premio canjeado':'Venta registrada'}</h2>${tk.ef&&tk.rec>tk.ef?`<div class="total" style="background:var(--teal)"><span>Entregar cambio</span><b class="num">${$$(tk.rec-tk.ef)}</b></div>`:''}<div class="tk" data-f="${esc(tk.f)}">${esc(ticketTxt(tk,SUC(S.suc)))}</div>${!tk.rw&&!tk.cancel&&!tk.premio?'<p class="small mute" id="rwst">Generando código de Recompensas…</p>':''}${tk.wa&&!tk.cancel?`<p class="hint">📱 El ticket se enviará por WhatsApp al ${esc(tk.wa.slice(-10).replace(/(\d{3})(\d{3})(\d{4})/,'$1 $2 $3'))}</p>`:''}<div class="row" style="margin-top:14px">${S.downloads?'<button class="btn ghost" id="dl">Descargar ticket</button>':''}<button class="btn" id="ok">Listo</button></div>`);
-  $('#ok').onclick=closeModal;if($('#dl'))$('#dl').onclick=()=>S.downloads.save({filename:'Ticket '+tk.f+'.txt',data:ticketTxt(tk,SUC(S.suc))}).catch(()=>{})}
+function showTicket(tk,nuevo){modal(`<h2>${tk.cancel?'Ticket cancelado':tk.premio?'🎁 Premio canjeado':'Venta registrada'}</h2>${tk.ef&&tk.rec>tk.ef?`<div class="total" style="background:var(--teal)"><span>Entregar cambio</span><b class="num">${$$(tk.rec-tk.ef)}</b></div>`:''}<div class="tk" data-f="${esc(tk.f)}">${esc(ticketTxt(tk,SUC(S.suc)))}</div>${!tk.rw&&!tk.cancel&&!tk.premio?'<p class="small mute" id="rwst">Generando código de Recompensas…</p>':''}${tk.wa&&!tk.cancel?`<p class="hint">📱 El ticket se enviará por WhatsApp al ${esc(tk.wa.slice(-10).replace(/(\d{3})(\d{3})(\d{4})/,'$1 $2 $3'))}</p>`:''}<div class="row" style="margin-top:14px;flex-wrap:wrap;gap:8px"><button class="btn sec" id="tprn">🖨️ Imprimir</button>${tk.cancel?'':'<button class="btn sec" id="twa" style="border-color:#25d366;color:#128c4a">Enviar por WhatsApp</button>'}${S.downloads?'<button class="btn ghost" id="dl">Descargar</button>':''}<button class="btn" id="ok">Listo</button></div>`);
+  $('#ok').onclick=closeModal;if($('#dl'))$('#dl').onclick=()=>S.downloads.save({filename:'Ticket '+tk.f+'.txt',data:ticketTxt(tk,SUC(S.suc))}).catch(()=>{});
+  $('#tprn').onclick=()=>imprimir(ticketTxt(tk,SUC(S.suc)));if($('#twa'))$('#twa').onclick=()=>waTicket(tk);
+  if(nuevo&&!tk.cancel){const c=prnCfg();
+    if(c.modo==='dir'&&c.cajon&&tk.ef>0)abrirCajon();
+    if(c.auto){const t0=Date.now();const go=()=>{if(tk.rw||tk.premio||Date.now()-t0>5000)imprimir(ticketTxt(tk,SUC(S.suc)));else setTimeout(go,300)};go()}}}
 
+/* ---------- impresora térmica 58 mm (POS-5890 y compatibles ESC/POS) ---------- */
+/* Configuración por equipo: modo 'nav' (diálogo del navegador / driver de Windows) o 'dir' (directo por puerto USB/Bluetooth, sin diálogo) */
+const PRN_DEF={modo:'nav',auto:false,cajon:false,acentos:'quitar',baud:9600};
+const prnCfg=()=>({...PRN_DEF,...(ls.get('gg_prn')||{})});
+const prnSave=c=>ls.set('gg_prn',c);
+/* Ajusta cada línea a 32 columnas (ancho de 58 mm) */
+function prnWrap(txt,w=32){return txt.split('\n').flatMap(l=>{if(l.length<=w)return[l];const out=[];let r=l;while(r.length>w){let k=r.lastIndexOf(' ',w);if(k<w/2)k=w;out.push(r.slice(0,k).trimEnd());r=r.slice(k).trimStart()}if(r)out.push(r);return out}).join('\n')}
+function prnNav(txt){
+  const fr=document.createElement('iframe');fr.style.cssText='position:fixed;width:0;height:0;border:0;right:0;bottom:0';document.body.append(fr);
+  const d=fr.contentDocument;d.open();d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Ticket</title><style>@page{size:58mm auto;margin:0}html,body{margin:0;padding:0}pre{font-family:"Courier New",monospace;font-size:11.2px;line-height:1.25;width:48mm;margin:2mm 3mm 6mm;white-space:pre-wrap;color:#000;font-weight:600}</style></head><body><pre>${esc(txt)}</pre></body></html>`);d.close();
+  setTimeout(()=>{try{fr.contentWindow.focus();fr.contentWindow.print()}finally{setTimeout(()=>fr.remove(),1500)}},250);
+}
+/* Bytes ESC/POS */
+const CP850={'á':0xA0,'é':0x82,'í':0xA1,'ó':0xA2,'ú':0xA3,'ñ':0xA4,'Ñ':0xA5,'ü':0x81,'Ü':0x9A,'Á':0xB5,'É':0x90,'Í':0xD6,'Ó':0xE0,'Ú':0xE9,'¡':0xAD,'¿':0xA8,'·':0xFA,'°':0xF8};
+function prnBytes(txt,c){
+  const out=[0x1B,0x40];if(c.acentos==='cp850')out.push(0x1B,0x74,0x02);
+  for(const ch of txt.replace(/\r/g,'')){
+    if(ch==='\n'){out.push(0x0A);continue}
+    const n=ch.codePointAt(0);if(n<128){out.push(n);continue}
+    if(c.acentos==='cp850'&&CP850[ch]!=null){out.push(CP850[ch]);continue}
+    const s=ch.normalize('NFD').replace(/[\u0300-\u036f]/g,'');out.push(...[...s].map(x=>x.codePointAt(0)<128?x.codePointAt(0):0x3F));
+  }
+  out.push(0x0A,0x0A,0x0A,0x0A,0x1D,0x56,0x01);
+  return new Uint8Array(out);
+}
+let prnPort=null;
+async function prnGetPort(ask){
+  if(!('serial' in navigator))throw new Error('Este navegador no permite impresión directa. Usa Chrome o Edge en computadora, o el modo "Navegador".');
+  if(prnPort)return prnPort;
+  const ps=await navigator.serial.getPorts();if(ps.length){prnPort=ps[0];return prnPort}
+  if(!ask)throw new Error('Primero conecta la impresora en Turno y corte → Impresora.');
+  prnPort=await navigator.serial.requestPort();return prnPort;
+}
+async function prnDirect(bytes,ask){
+  const c=prnCfg();const port=await prnGetPort(ask);
+  if(!port.readable)await port.open({baudRate:+c.baud||9600});
+  const w=port.writable.getWriter();try{for(let i=0;i<bytes.length;i+=512){await w.write(bytes.slice(i,i+512))}}finally{w.releaseLock()}
+}
+const CAJON=new Uint8Array([0x1B,0x70,0x00,0x19,0xFA]);
+async function imprimir(txt,{cajon=false}={}){
+  const c=prnCfg();const t=prnWrap(txt);
+  if(c.modo==='dir'){
+    try{const b=prnBytes(t,c);await prnDirect(cajon&&c.cajon?new Uint8Array([...CAJON,...b]):b,false);toast('Ticket impreso')}
+    catch(e){prnPort=null;toast('No se pudo imprimir directo: '+(e.message||e)+' Se abre la impresión normal.');prnNav(t)}
+  }else prnNav(t);
+}
+async function abrirCajon(){try{await prnDirect(CAJON,false);toast('Cajón abierto')}catch(e){toast('Para abrir el cajón conecta la impresora en modo directo ('+(e.message||e)+')')}}
+/* Enviar el ticket por WhatsApp desde este equipo (abre WhatsApp con el texto listo) */
+function waTicket(tk){
+  let n=(tk.wa||'').replace(/\D/g,'');
+  if(!n){const r=prompt('WhatsApp del cliente (10 dígitos):','');if(r==null)return;n=r.replace(/\D/g,'')}
+  if(n.length===10)n='52'+n;if(!(n.length===12&&n.startsWith('52')))return toast('El WhatsApp debe tener 10 dígitos');
+  if(!tk.wa){tk.wa=n;if(S.T&&S.T.tickets.includes(tk))saveT()}
+  window.open('https://wa.me/'+n+'?text='+encodeURIComponent('```\n'+ticketTxt(tk,SUC(S.suc))+'\n```'),'_blank','noopener');
+}
+/* Panel de configuración (Turno y corte) */
+function prnPanel(){const c=prnCfg();const dirOk='serial' in navigator;
+  return `<div class="panel" style="margin-top:16px"><h2>Impresora de tickets (58 mm)</h2><p class="small mute" style="margin-top:-4px">Se guarda en este equipo. Probada para impresoras térmicas tipo POS-5890 (USB y Bluetooth).</p>
+  <div class="field"><label>¿Cómo está conectada?</label><div class="seg" id="pmodo"><button data-m="nav" class="${c.modo==='nav'?'on':''}">Con driver (navegador)</button><button data-m="dir" class="${c.modo==='dir'?'on':''}" ${dirOk?'':'disabled title="Solo Chrome o Edge en computadora"'}>Directo USB / Bluetooth</button></div></div>
+  ${c.modo==='nav'?`<p class="small">Imprime con el diálogo del navegador. Instala el driver "POS-58" de la impresora en Windows, elígela como impresora, papel 58 mm y márgenes "Ninguno". Para que imprima sin preguntar, abre Chrome con <code>--kiosk-printing</code>.</p>`
+   :`<p class="small">Imprime sin diálogo. USB: necesita que la impresora aparezca como puerto COM (driver serie/virtual COM). Bluetooth: emparéjala en Windows (PIN 0000 o 1234) y elige su puerto COM al conectar.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sec sm" id="pcon" style="flex:0 0 auto">${S._prnOk?'Cambiar impresora':'Conectar impresora'}</button><div class="field" style="flex:0 1 160px;margin:0"><label for="pbaud" class="small">Velocidad</label><select id="pbaud">${[9600,19200,38400,57600,115200].map(b=>`<option ${+c.baud===b?'selected':''}>${b}</option>`).join('')}</select></div><div class="field" style="flex:0 1 200px;margin:0"><label for="pac" class="small">Acentos y ñ</label><select id="pac"><option value="quitar" ${c.acentos==='quitar'?'selected':''}>Quitar acentos (seguro)</option><option value="cp850" ${c.acentos==='cp850'?'selected':''}>Imprimir acentos (CP850)</option></select></div></div>
+   <label style="display:flex;gap:6px;align-items:center;font-weight:700;margin:10px 0 0"><input type="checkbox" id="pcaj" ${c.cajon?'checked':''}> Abrir el cajón de dinero al cobrar en efectivo (cajón conectado al puerto CASH)</label>`}
+  <label style="display:flex;gap:6px;align-items:center;font-weight:700;margin:10px 0 0"><input type="checkbox" id="pauto" ${c.auto?'checked':''}> Imprimir el ticket automáticamente al cobrar</label>
+  <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn sm" id="ptest" style="flex:0 0 auto">Imprimir prueba</button>${c.modo==='dir'?'<button class="btn ghost sm" id="pcj" style="flex:0 0 auto">Abrir cajón</button>':''}</div></div>`}
+function prnBind(){const c=prnCfg();const set=k=>v=>{prnSave({...prnCfg(),[k]:v})};
+  if(!$('#pmodo'))return;
+  $('#pmodo').onclick=e=>{const m=e.target.dataset.m;if(m){set('modo')(m);render()}};
+  if($('#pauto'))$('#pauto').onchange=e=>set('auto')(e.target.checked);
+  if($('#pcaj'))$('#pcaj').onchange=e=>set('cajon')(e.target.checked);
+  if($('#pbaud'))$('#pbaud').onchange=async e=>{set('baud')(+e.target.value);if(prnPort?.readable){try{await prnPort.close()}catch(x){}}};
+  if($('#pac'))$('#pac').onchange=e=>set('acentos')(e.target.value);
+  if($('#pcon'))$('#pcon').onclick=async()=>{try{if(prnPort?.readable){try{await prnPort.close()}catch(x){}}prnPort=await navigator.serial.requestPort();await prnPort.open({baudRate:+prnCfg().baud||9600});S._prnOk=true;toast('Impresora conectada');render()}catch(e){if(e.name!=='NotFoundError')toast('No se pudo conectar: '+(e.message||e))}};
+  if($('#pcj'))$('#pcj').onclick=abrirCajon;
+  $('#ptest').onclick=()=>imprimir(['GAR-GAR FRAPPÉ & DONUTS','Prueba de impresora','-'.repeat(32),'Acentos: á é í ó ú ñ ¿¡','12345678901234567890123456789012','Si esta línea cabe completa, el ancho es correcto.','-'.repeat(32),dt(Date.now())].join('\n'));
+}
 /* ---------- turno y corte ---------- */
 function resumenT(T){const tk=T.tickets.filter(x=>!x.cancel);const ef=tk.reduce((a,x)=>a+x.ef,0),tj=tk.reduce((a,x)=>a+x.tj,0),rp=tk.reduce((a,x)=>a+(x.rp||0),0),dd=tk.reduce((a,x)=>a+(x.dd||0),0);const ret=T.movs.filter(m=>m.tipo==='retiro').reduce((a,m)=>a+m.monto,0),gas=T.movs.filter(m=>m.tipo==='gasto').reduce((a,m)=>a+m.monto,0);return{n:tk.length,venta:r2(tk.reduce((a,x)=>a+x.tot,0)),desc:r2(tk.reduce((a,x)=>a+x.desc,0)),ef:r2(ef),tj:r2(tj),rp:r2(rp),dd:r2(dd),ret:r2(ret),gas:r2(gas),esperado:r2(T.fondo+ef-ret-gas),canc:T.tickets.length-tk.length}}
 function vTurno(){
@@ -586,12 +665,13 @@ function vTurno(){
   $('#cerrar').onclick=()=>{if(cc.value==='')return toast('Escribe el efectivo contado');const cont=r2(cc.value);const d=r2(cont-R.esperado);
     modal(`<h2>¿Cerrar el turno?</h2><p>Venta ${$$(R.venta)} · Efectivo esperado ${$$(R.esperado)} · Contado ${$$(cont)}</p><p style="font-weight:800;color:${Math.abs(d)<0.5?'var(--ok)':'var(--bad)'}">Diferencia ${$$(d)}</p><div class="row"><button class="btn ghost" id="cx">Regresar</button><button class="btn teal" id="ok">Cerrar turno</button></div>`);
     $('#cx').onclick=closeModal;$('#ok').onclick=async()=>{S.T.abierto=false;S.T.closedAt=Date.now();S.T.corte={contado:cont,esperado:R.esperado,dif:d,...R};const T=S.T,suc=SUC(S.suc);await saveT();detachT();S.T=false;closeModal();render();corteModal(T,suc)}};
+  v.insertAdjacentHTML('beforeend',prnPanel());prnBind();
   $('#tkp').addEventListener('click',e=>{const f=e.target.dataset.ver||e.target.dataset.can;if(!f)return;const tk=S.T.tickets.find(x=>x.f===f);
     if(e.target.dataset.ver)return showTicket(tk);
     askPin('Cancelar el ticket '+f+' por '+$$(tk.tot),u=>{tk.cancel={at:Date.now(),by:u.nombre};saveT();render();toast('Ticket cancelado')})});
 }
 function corteTxt(T,suc){const c=T.corte;return [`CORTE DE CAJA · GAR-GAR`,suc?.nombre||'',`Cajero: ${T.unom}`,`Apertura: ${dt(T.openedAt)}`,`Cierre: ${dt(T.closedAt)}`,'',`Tickets: ${c.n} (cancelados ${c.canc})`,`Descuentos por promo: ${$$(c.desc)}`,`Venta neta: ${$$(c.venta)}`,`  Efectivo: ${$$(c.ef)}`,`  Tarjeta: ${$$(c.tj)}`,`  Rappi: ${$$(c.rp||0)}`,`  DiDi: ${$$(c.dd||0)}`,'',`Fondo inicial: ${$$(T.fondo)}`,`Retiros: ${$$(c.ret)}`,`Gastos: ${$$(c.gas)}`,`Efectivo esperado: ${$$(c.esperado)}`,`Efectivo contado: ${$$(c.contado)}`,`Diferencia: ${$$(c.dif)}`,'',...T.movs.map(m=>`${hm(m.at)} ${m.tipo} ${$$(m.monto)} ${m.concepto}`)].join('\n')}
-function corteModal(T,suc){modal(`<h2>Corte de caja</h2><div class="tk">${esc(corteTxt(T,suc))}</div><div class="row" style="margin-top:14px">${S.downloads?'<button class="btn ghost" id="dl">Descargar corte</button>':''}<button class="btn" id="ok">Listo</button></div>`);$('#ok').onclick=closeModal;if($('#dl'))$('#dl').onclick=()=>S.downloads.save({filename:'Corte '+(suc?.nombre||'')+' '+ymd(T.closedAt)+'.txt',data:corteTxt(T,suc)}).catch(()=>{})}
+function corteModal(T,suc){modal(`<h2>Corte de caja</h2><div class="tk">${esc(corteTxt(T,suc))}</div><div class="row" style="margin-top:14px"><button class="btn sec" id="cprn">🖨️ Imprimir</button>${S.downloads?'<button class="btn ghost" id="dl">Descargar corte</button>':''}<button class="btn" id="ok">Listo</button></div>`);$('#cprn').onclick=()=>imprimir(corteTxt(T,suc));$('#ok').onclick=closeModal;if($('#dl'))$('#dl').onclick=()=>S.downloads.save({filename:'Corte '+(suc?.nombre||'')+' '+ymd(T.closedAt)+'.txt',data:corteTxt(T,suc)}).catch(()=>{})}
 
 /* ---------- panel / regalías ---------- */
 function rangeDates(){const n=new Date();const d0=new Date(n.getFullYear(),n.getMonth(),n.getDate());

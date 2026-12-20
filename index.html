@@ -665,6 +665,14 @@ function waTicket(tk){
   window.open('https://wa.me/'+n+'?text='+encodeURIComponent('```\n'+ticketTxt(tk,SUC(S.suc))+'\n```'),'_blank','noopener');
 }
 /* Panel de configuración (Turno y corte) */
+/* Después de un retiro o gasto: abrir el cajón para sacar el efectivo */
+function cajonMov(tipo,m,c){const dir=prnModo()!=='nav';
+  modal(`<h2>${tipo==='gasto'?'Gasto registrado':'Retiro registrado'}</h2><div class="total" style="display:block"><div style="font-size:14px;opacity:.9">Saca del cajón</div><b class="num" style="font-size:26px">${$$(m)}</b><div style="margin-top:4px">${esc(c)}</div></div>
+  ${dir?'':'<p class="small mute">Para abrir el cajón desde el POS conecta la impresora en modo Bluetooth, RawBT o Puerto COM (Turno y corte → Impresora). El cajón va conectado al puerto CASH de la impresora.</p>'}
+  <div class="row" style="margin-top:14px;gap:8px"><button class="btn sec" id="mcaj" ${dir?'':'disabled'}>Abrir cajón</button><button class="btn" id="mok">Listo</button></div>`);
+  $('#mok').onclick=closeModal;$('#mcaj').onclick=()=>abrirCajon();
+  if(dir&&prnCfg().cajon)abrirCajon();
+}
 function prnPanel(){const c=prnCfg(),m=prnModo(),bt='bluetooth' in navigator,ser='serial' in navigator,and=/Android/i.test(navigator.userAgent);
   const opc=[['bt','Bluetooth directo',bt,'Tu navegador no tiene Bluetooth directo'],['rawbt','App RawBT (Android)',and,'Solo en Android'],['dir','Puerto COM',ser,'Solo Chrome o Edge en computadora'],['nav','Con driver',true,'']];
   const ayuda={bt:`<p class="small">Imprime directo, sin diálogo. Enciende la impresora y el Bluetooth del equipo, toca <b>Conectar impresora</b> y elige la impresora en la lista (suele llamarse <b>POS-58</b>, <b>BlueTooth Printer</b> o <b>MPT</b>). Si no aparece o marca "no compatible", usa <b>RawBT</b> (Android) o <b>Puerto COM</b> (Windows).</p>${c.btNom?`<p class="small">Impresora: <b>${esc(c.btNom)}</b> ${btDev?.gatt?.connected?'· conectada':'· toca Conectar si no imprime'}</p>`:''}`,
@@ -708,7 +716,8 @@ function vTurno(){
   <div class="panel"><h2>Corte de caja</h2><p class="mute small">Cuenta el efectivo del cajón (incluye el fondo) y escríbelo.</p><div class="field"><label for="cc">Efectivo contado</label><input id="cc" type="number" inputmode="decimal" step="0.5" placeholder="${R.esperado}"></div><div id="dif" class="ln" style="font-weight:800;font-size:16px;margin:8px 0"></div><button class="btn teal" id="cerrar">Hacer corte y cerrar turno</button></div></div>
   <div class="panel" id="tkp" style="margin-top:16px"><h2>Tickets del turno</h2>${S.T.tickets.length?`<div class="scroll"><table><thead><tr><th>Folio</th><th>Hora</th><th>Productos</th><th class="r">Total</th><th class="r">Pago</th><th></th></tr></thead><tbody>${[...S.T.tickets].reverse().map(tk=>`<tr style="${tk.cancel?'opacity:.5;text-decoration:line-through':''}"><td class="num">${esc(tk.f)}</td><td class="num">${hm(tk.at)}</td><td>${esc(tk.items.map(i=>i.q+' '+i.n).join(', '))}</td><td class="r num">${$$(tk.tot)}</td><td class="r small">${tk.rp?'Rappi':tk.dd?'DiDi':tk.tj&&tk.ef?'Mixto':tk.tj?'Tarjeta':'Efectivo'}</td><td class="r" style="white-space:nowrap"><button class="btn ghost sm" data-ver="${esc(tk.f)}">Ver</button> ${tk.cancel?'':`<button class="btn ghost sm" data-can="${esc(tk.f)}">Cancelar</button>`}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Aún no hay ventas.</p>'}</div>`;
   $('#madd').onclick=()=>{const m=r2($('#mm').value),c=$('#mc').value.trim();if(!(m>0))return toast('Escribe el monto');if(!c)return toast('Escribe el concepto');
-    const go=by=>{S.T.movs.push({at:Date.now(),tipo:$('#mt').value,monto:m,concepto:c,by:me().nombre,aut:by?.nombre||null});saveT();render();toast('Movimiento registrado')};
+    const tipo=$('#mt').value;
+    const go=by=>{S.T.movs.push({at:Date.now(),tipo,monto:m,concepto:c,by:me().nombre,aut:by?.nombre||null});saveT();render();cajonMov(tipo,m,c)};
     me().rol==='cajero'?askPin('Registrar '+($('#mt').value)+' de '+$$(m),go):go(me())};
   const cc=$('#cc');cc.oninput=()=>{const d=r2(+cc.value-R.esperado);$('#dif').innerHTML=cc.value===''?'':`<span>Diferencia</span><span class="num" style="color:${Math.abs(d)<0.5?'var(--ok)':'var(--bad)'}">${d>0?'Sobran ':d<0?'Faltan ':''}${$$(Math.abs(d))}</span>`};
   $('#cerrar').onclick=()=>{if(cc.value==='')return toast('Escribe el efectivo contado');const cont=r2(cc.value);const d=r2(cont-R.esperado);

@@ -229,7 +229,52 @@ function calcPromos(cart,sucId){
   }
   return lines;
 }
-function cartTotals(){const sub=S.cart.reduce((a,l)=>a+l.u*l.q,0);const pr=calcPromos(S.cart,S.suc);const desc=pr.reduce((a,x)=>a+x.monto,0);return{sub:r2(sub),pr,desc:r2(desc),tot:r2(Math.max(0,sub-desc))}}
+function cartTotals(){const sub=S.cart.reduce((a,l)=>a+l.u*l.q,0);const pr=calcPromos(S.cart,S.suc);let desc=pr.reduce((a,x)=>a+x.monto,0);
+  const dm=S.descMan;if(dm&&S.cart.length){const base=Math.max(0,sub-desc);const m=r2(dm.tipo==='pct'?base*dm.v/100:Math.min(dm.v,base));if(m>0){pr.push({nombre:'Descuento '+(dm.tipo==='pct'?dm.v+'% ':'')+'· '+dm.motivo,monto:m,man:true,aut:dm.aut});desc+=m}}
+  return{sub:r2(sub),pr,desc:r2(desc),tot:r2(Math.max(0,sub-desc))}}
+function limpiarVenta(){S.cart=[];S.pedido=null;S.cliente=null;S.descMan=null;S.waTmp=null}
+const pagoTxt=tk=>tk.rp?'Rappi':tk.dd?'DiDi':tk.tj&&tk.ef?'Mixto':tk.tj?'Tarjeta':'Efectivo';
+/* Descuento a la cuenta: siempre lo autoriza el encargado o el dueño con su PIN */
+function pedirDescuento(){if(!S.cart.length)return toast('Agrega productos primero');
+  askPin('Aplicar un descuento a esta cuenta',u=>{const cur=S.descMan;let tipo=cur?.tipo||'pct',v=cur?.v||10;
+    const ov=modal(`<h2>🏷️ Descuento</h2><p class="mute small" style="margin-top:-4px">Autorizó: <b>${esc(u.nombre)}</b></p>
+    <div class="payt" id="dtp"><button data-t="pct">Porcentaje</button><button data-t="monto">Monto $</button></div>
+    <div class="quick" id="dq" style="margin-bottom:8px"></div>
+    <div class="field"><label for="dv" id="dvl">Porcentaje</label><input id="dv" type="number" inputmode="decimal" step="0.5" min="0"></div>
+    <div class="field"><label for="dmo">Motivo</label><input id="dmo" maxlength="40" placeholder="Ej. cortesía, cliente frecuente, producto con detalle" value="${esc(cur?.motivo||'')}"></div>
+    <div class="ln" style="font-weight:800;margin:8px 0" id="dpr"></div>
+    <div class="row" style="margin-top:12px;gap:8px">${cur?'<button class="btn ghost" id="dqt">Quitar descuento</button>':''}<button class="btn ghost" id="dcx">Regresar</button><button class="btn" id="dok">Aplicar</button></div>`);
+    const draw=()=>{ov.querySelectorAll('#dtp button').forEach(b=>b.classList.toggle('on',b.dataset.t===tipo));$('#dvl').textContent=tipo==='pct'?'Porcentaje (%)':'Monto en pesos';
+      $('#dq').innerHTML=(tipo==='pct'?[10,15,20,25,50,100]:[10,20,50,100]).map(x=>`<button class="btn sec sm" data-v="${x}">${tipo==='pct'?x+'%':$$(x)}</button>`).join('');$('#dv').value=v;prev()};
+    const prev=()=>{v=+$('#dv').value||0;const keep=S.descMan;S.descMan={tipo,v,motivo:'',aut:u.nombre};const t=cartTotals();S.descMan=keep;$('#dpr').innerHTML=`<span>Total con descuento</span><span class="num">${$$(t.tot)}</span>`};
+    $('#dtp').onclick=e=>{if(e.target.dataset.t){tipo=e.target.dataset.t;v=tipo==='pct'?10:20;draw()}};
+    $('#dq').onclick=e=>{if(e.target.dataset.v){$('#dv').value=e.target.dataset.v;prev()}};$('#dv').oninput=prev;
+    $('#dcx').onclick=()=>{closeModal();cobrar()};
+    if($('#dqt'))$('#dqt').onclick=()=>{S.descMan=null;closeModal();drawTicket();updMob();cobrar()};
+    $('#dok').onclick=()=>{const val=r2(+$('#dv').value||0),mo=$('#dmo').value.trim();
+      if(!(val>0))return toast('Escribe el descuento');if(tipo==='pct'&&val>100)return toast('Máximo 100%');if(!mo)return toast('Escribe el motivo');
+      S.descMan={tipo,v:val,motivo:mo,aut:u.nombre};closeModal();drawTicket();updMob();cobrar()};
+    draw()})}
+/* Cambiar la forma de pago de un ticket ya cobrado (con PIN del encargado o dueño) */
+function cambiarPago(tk){let tipo=tk.rp?'rp':tk.dd?'dd':tk.tj&&tk.ef?'mx':tk.tj?'tj':'ef';const de=pagoTxt(tk);
+  const ov=modal(`<h2>Cambiar forma de pago</h2><p class="mute">Ticket ${esc(tk.f)} · <b class="num">${$$(tk.tot)}</b> · ahora: <b>${de}</b></p>
+  <div class="payt">${[['ef','Efectivo'],['tj','Tarjeta'],['mx','Ambos'],['rp','Rappi'],['dd','DiDi']].map(([k,n])=>`<button data-t="${k}">${n}</button>`).join('')}</div><div id="cpf"></div>
+  <p class="small mute">El corte de caja se ajusta solo. Lo autoriza el encargado o el dueño con su PIN.</p>
+  <div class="row" style="margin-top:12px"><button class="btn ghost" id="cx">Regresar</button><button class="btn" id="ok">Cambiar pago</button></div>`);
+  const draw=()=>{ov.querySelectorAll('.payt button').forEach(b=>b.classList.toggle('on',b.dataset.t===tipo));
+    $('#cpf').innerHTML=tipo==='mx'?`<div class="field"><label for="cmt">Parte pagada con tarjeta</label><input id="cmt" type="number" inputmode="decimal" step="0.5" value="${tk.tj&&tk.ef?tk.tj:r2(tk.tot/2)}"></div>`:''};
+  ov.querySelector('.payt').onclick=e=>{if(e.target.dataset.t){tipo=e.target.dataset.t;draw()}};
+  $('#cx').onclick=closeModal;draw();
+  $('#ok').onclick=()=>{const t=tk.tot;let n={ef:0,tj:0,rp:0,dd:0,rec:0};
+    if(tipo==='ef')n.ef=n.rec=t;else if(tipo==='tj')n.tj=t;else if(tipo==='rp')n.rp=t;else if(tipo==='dd')n.dd=t;
+    else{const tj=r2(+$('#cmt').value||0);if(!(tj>0&&tj<t))return toast('La parte con tarjeta debe ser mayor a 0 y menor al total');n.tj=tj;n.ef=n.rec=r2(t-tj)}
+    const a=pagoTxt(n);if(n.ef===(tk.ef||0)&&n.tj===(tk.tj||0)&&n.rp===(tk.rp||0)&&n.dd===(tk.dd||0))return toast('Es la misma forma de pago');
+    askPin('Cambiar el pago del ticket '+tk.f+' de '+de+' a '+a,async u=>{
+      Object.assign(tk,n);(tk.cambiosPago=tk.cambiosPago||[]).push({at:Date.now(),by:me().nombre,aut:u.nombre,de,a});saveT();
+      const pend=ls.get('gg_rw_pend')||[];const job=pend.find(j=>j.tid===S.TId&&j.f===tk.f);if(job){Object.assign(job.payload.p_detalle,n);ls.set('gg_rw_pend',pend)}
+      render();toast('Pago cambiado a '+a);
+      if(!job&&S.sb){try{const{error}=await S.sb.rpc('pos_cambiar_pago',{p_pos_ref:S.TId+':'+tk.f,p_pago:n});if(error)throw error}catch(e){toast('Se cambió en la caja; el ticket del cliente no se pudo actualizar (sin internet)')}}})};
+}
 function giftHints(){const out=[];promosHoy(S.suc).filter(x=>x.tipo==='regalo').forEach(pr=>{const trig=S.cart.filter(l=>inSet(pr.set,P(l.pid)||{})).reduce((a,l)=>a+l.q,0);const allow=Math.floor(trig/Math.max(1,+pr.cada||1));const have=S.cart.filter(l=>(pr.gift||[]).includes(l.pid)).reduce((a,l)=>a+l.q,0);if(allow>have)out.push({pr,falta:allow-have})});return out}
 function costOf(items){let c=0;items.forEach(it=>{const p=P(it.p);(p?.receta||[]).forEach(r=>{c+=(+r.c||0)*(+I(r.i)?.costo||0)*it.q})});return r2(c)}
 
@@ -397,7 +442,7 @@ function vCaja(){
   const cs=cats(prodsCaja()),prHoy=promosHoy(S.suc),evA=evSuc(S.suc);
   if(!S.catSel||(S.catSel!=='__promo'&&!cs.includes(S.catSel)))S.catSel=prHoy.length?'__promo':cs[0];
   const t=cartTotals();
-  v.innerHTML=`<div class="caja"><section><div class="row" style="align-items:center"><div><h1>Caja</h1><p class="mute small" style="margin:0">Turno abierto ${hm(S.T.openedAt)} · ${S.T.tickets.filter(x=>!x.cancel).length} tickets · Hoy es ${DIAS[new Date().getDay()].toLowerCase()}${evA?` · <b style="color:var(--teal)">Evento: ${esc(evA.nombre)}</b>`:''}</p></div><div class="row" style="flex:0 1 auto;gap:8px;align-items:center"><button class="btn" id="ppd" style="flex:0 0 auto;white-space:nowrap">📷 Escanear pedido</button><button class="btn sec" id="cjp" style="flex:0 0 auto;white-space:nowrap">🎁 Canjear premio</button><input id="qq" type="search" placeholder="Buscar en el menú" value="${esc(S.q)}" style="max-width:300px"></div></div>
+  v.innerHTML=`<div class="caja"><section><div class="row" style="align-items:center"><div><h1>Caja</h1><p class="mute small" style="margin:0">Turno abierto ${hm(S.T.openedAt)} · ${S.T.tickets.filter(x=>!x.cancel).length} tickets · Hoy es ${DIAS[new Date().getDay()].toLowerCase()}${evA?` · <b style="color:var(--teal)">Evento: ${esc(evA.nombre)}</b>`:''}</p></div><div class="row" style="flex:0 1 auto;gap:8px;align-items:center"><button class="btn" id="ppd" style="flex:0 0 auto;white-space:nowrap">📷 Escanear QR</button><button class="btn sec" id="cjp" style="flex:0 0 auto;white-space:nowrap">🎁 Canjear premio</button><input id="qq" type="search" placeholder="Buscar en el menú" value="${esc(S.q)}" style="max-width:300px"></div></div>
   <div class="cats">${prHoy.length?`<button class="promo ${S.catSel==='__promo'?'on':''}" data-c="__promo">Promociones de hoy</button>`:''}${cs.map(c=>`<button data-c="${esc(c)}" class="${S.catSel===c?'on':''}">${esc(c)}</button>`).join('')}</div>
   <div id="menuArea"></div></section>
   <aside class="panel ticket ${S.mob?'open':''}" id="tk"></aside></div>
@@ -423,20 +468,22 @@ function addItem(pid){const p=P(pid);const l=S.cart.find(x=>x.pid===pid);if(l)l.
 function updMob(){const t=cartTotals();const mb=document.querySelector('.mobbar');if(mb)mb.querySelector('b').textContent=$$(t.tot),mb.querySelector('.small').textContent=S.cart.reduce((a,l)=>a+l.q,0)+' productos'}
 function drawTicket(){
   const tk=$('#tk');if(!tk)return;const t=cartTotals();const hints=giftHints();
-  tk.innerHTML=`<div class="hd"><div><h3 style="margin:0">Pedido</h3><span class="small mute">Ticket ${S.T.n+1}</span>${S.pedido?`<div class="small" style="color:var(--teal);font-weight:700">📱 Pedido ${esc(S.pedido.codigo)} · ${esc(S.pedido.nombre)}</div>`:''}</div><div style="display:flex;gap:6px">${S.cart.length?'<button class="btn ghost sm" id="clr">Vaciar</button>':''}<button class="btn ghost sm" id="tkc" style="display:${S.mob?'inline-flex':'none'}">Cerrar</button></div></div>
+  tk.innerHTML=`<div class="hd"><div><h3 style="margin:0">Pedido</h3><span class="small mute">Ticket ${S.T.n+1}</span>${S.pedido?`<div class="small" style="color:var(--teal);font-weight:700">📱 Pedido ${esc(S.pedido.codigo)} · ${esc(S.pedido.nombre)}</div>`:S.cliente?`<div class="small" style="color:var(--teal);font-weight:700">👤 ${esc(S.cliente.nombre)} · ${S.cliente.puntos} pts <button class="btn ghost sm" id="cliX" style="padding:0 6px;min-height:0" aria-label="Quitar cliente">✕</button></div>`:''}</div><div style="display:flex;gap:6px">${S.cart.length?'<button class="btn ghost sm" id="clr">Vaciar</button>':''}<button class="btn ghost sm" id="tkc" style="display:${S.mob?'inline-flex':'none'}">Cerrar</button></div></div>
   <div class="its">${S.cart.length?S.cart.map((l,i)=>`<div class="it"><div><b style="font-size:14px">${esc(P(l.pid)?.nombre)}</b><div class="small mute num">${$$(l.u)} c/u</div></div><div class="qty"><button data-m="${i}" aria-label="Quitar uno">−</button><b>${l.q}</b><button data-a="${i}" aria-label="Agregar uno">+</button></div><b class="num">${$$(l.u*l.q)}</b></div>`).join(''):'<p class="empty">Toca un producto para agregarlo.</p>'}
   ${hints.map(h=>`<div class="hint">${esc(h.pr.nombre)}: le toca${h.falta>1?'n':''} ${h.falta} ${esc((h.pr.gift||[]).map(id=>P(id)?.nombre).join(' / '))} gratis. Agrégala${h.falta>1?'s':''} al pedido.</div>`).join('')}</div>
   <div class="ft"><div class="ln"><span>Subtotal</span><span class="num">${$$(t.sub)}</span></div>${t.pr.map(x=>`<div class="ln pr"><span>${esc(x.nombre)}</span><span class="num">−${$$(x.monto)}</span></div>`).join('')}
   <div class="total"><span>Total</span><b class="num">${$$(t.tot)}</b></div><button class="btn" style="width:100%;min-height:52px;font-size:18px" id="cob" ${S.cart.length?'':'disabled'}>Cobrar</button></div>`;
   tk.onclick=e=>{const a=e.target.dataset.a,m=e.target.dataset.m;if(a!=null){S.cart[a].q++}else if(m!=null){S.cart[m].q--;if(S.cart[m].q<=0)S.cart.splice(m,1)}else return;drawTicket();drawMenu();updMob()};
   $('#cob').onclick=cobrar;
-  if($('#clr'))$('#clr').onclick=()=>{S.cart=[];S.pedido=null;drawTicket();drawMenu();updMob()};
+  if($('#clr'))$('#clr').onclick=()=>{limpiarVenta();drawTicket();drawMenu();updMob()};
+  if($('#cliX'))$('#cliX').onclick=()=>{S.cliente=null;drawTicket()};
   $('#tkc').onclick=()=>{S.mob=false;tk.classList.remove('open');drawTicket()};
 }
 function cobrar(){
   const t=cartTotals();let tipo='ef';
   const ov=modal(`<h2>Cobrar <span class="num" style="color:var(--magd)">${$$(t.tot)}</span></h2>
-  <div class="field" style="background:var(--tealf);border-radius:12px;padding:10px 12px;margin:10px 0 4px"><label for="wa" style="color:var(--teal);font-size:14px">📱 WhatsApp del cliente: le llega su ticket y suma puntos</label><input id="wa" type="tel" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="10 dígitos (opcional)"><p id="waInfo" class="small" style="margin:6px 0 0;min-height:18px"></p></div>
+  <div class="field" style="background:var(--tealf);border-radius:12px;padding:10px 12px;margin:10px 0 4px"><label for="wa" style="color:var(--teal);font-size:14px">📱 WhatsApp del cliente: le llega su ticket y suma puntos</label><div class="row" style="gap:8px"><input id="wa" type="tel" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="10 dígitos (opcional)"><button class="btn sec" id="waQr" type="button" style="flex:0 0 auto;white-space:nowrap">📷 QR</button></div><p id="waInfo" class="small" style="margin:6px 0 0;min-height:18px"></p></div>
+  <div class="row" style="align-items:center;gap:8px;margin:6px 0">${S.descMan?`<span class="small" style="flex:1;color:var(--magd);font-weight:700">🏷️ ${esc(t.pr.find(x=>x.man)?.nombre||'Descuento')} · −${$$(t.pr.find(x=>x.man)?.monto||0)} (autorizó ${esc(S.descMan.aut)})</span>`:'<span style="flex:1"></span>'}<button class="btn ghost sm" id="dsc" type="button">🏷️ ${S.descMan?'Cambiar descuento':'Descuento'}</button></div>
   <div class="payt">${[['ef','Efectivo'],['tj','Tarjeta'],['mx','Ambos'],['rp','Rappi'],['dd','DiDi']].map(([k,n])=>`<button data-t="${k}" class="${k===tipo?'on':''}">${n}</button>`).join('')}</div><div id="pf"></div>
   <div class="row" style="margin-top:14px"><button class="btn ghost" id="cx">Regresar</button><button class="btn" id="ok">Confirmar cobro</button></div>`);
   const draw=()=>{ov.querySelectorAll('.payt button').forEach(b=>b.classList.toggle('on',b.dataset.t===tipo));
@@ -451,6 +498,10 @@ function cobrar(){
   ov.querySelector('.payt').onclick=e=>{if(e.target.dataset.t){tipo=e.target.dataset.t;draw()}};
   $('#cx').onclick=closeModal;draw();let waT;$('#wa').oninput=()=>{clearTimeout(waT);const d=$('#wa').value.replace(/\D/g,'');const el=$('#waInfo');if(!(d.length===10||(d.length===12&&d.startsWith('52')))){el.textContent='';return}waT=setTimeout(async()=>{el.textContent='Buscando cliente…';try{const{data,error}=await S.sb.rpc('pos_buscar_cliente',{p_whatsapp:d});if(error)throw error;if($('#wa')?.value.replace(/\D/g,'')!==d)return;el.innerHTML=data?`✅ <b>${esc(data.nombre_completo)}</b> · ${data.puntos} puntos. Se le suman los de esta compra.`:'🆕 Número nuevo: le llegará su ticket para registrarse.'}catch(e){el.textContent='No se pudo buscar (sin internet). La venta se registra igual.'}},300)};
   if(S.pedido&&S.pedido.wa){$('#wa').value=S.pedido.wa.slice(-10);$('#wa').oninput()}
+  else if(S.waTmp){$('#wa').value=S.waTmp;$('#wa').oninput()}
+  else if(S.cliente&&S.cliente.wa){$('#wa').value=S.cliente.wa.slice(-10);$('#wa').oninput()}
+  $('#waQr').onclick=()=>{S.waTmp=null;closeModal();escanearPedido()};
+  $('#dsc').onclick=()=>{S.waTmp=$('#wa').value;pedirDescuento()};
   $('#ok').onclick=()=>{let ef=0,tj=0,rec=0,rp=0,dd=0,ord='';
     const wa=($('#wa').value||'').replace(/\D/g,'');if(wa&&!(wa.length===10||(wa.length===12&&wa.startsWith('52'))))return toast('El WhatsApp debe tener 10 dígitos');
     if(tipo==='ef'){rec=+$('#rec').value||0;if(rec<t.tot-0.004)return toast('El efectivo no alcanza');ef=t.tot}
@@ -460,16 +511,17 @@ function cobrar(){
     S.T.n++;const code=(SUC(S.suc)?.codigo||'GG');
     const items=S.cart.map(l=>({p:l.pid,n:P(l.pid).nombre,q:l.q,u:l.u}));
     const tk={f:`${code}-${S.TId.slice(-4).toUpperCase()}-${String(S.T.n).padStart(3,'0')}`,at:Date.now(),items,sub:t.sub,desc:t.desc,promos:t.pr,tot:t.tot,ef,tj,rp,dd,ord,rec:r2(rec),c:costOf(items),by:me().nombre,wa:wa||null};const pd=S.pedido;if(pd)tk.pedido=pd.codigo;const evT=evSuc(S.suc);if(evT)tk.ev={id:evT.id,n:evT.nombre};
-    S.T.tickets.push(tk);saveT();S.cart=[];S.pedido=null;S.mob=false;closeModal();render();showTicket(tk,true);rwQueue(tk,wa);
+    if(S.descMan)tk.descAut={por:S.descMan.aut,motivo:S.descMan.motivo};
+    S.T.tickets.push(tk);saveT();limpiarVenta();S.mob=false;closeModal();render();showTicket(tk,true);rwQueue(tk,wa);
   };
 }
 /* ---------- pedidos de Recompensas (QR) ---------- */
 function escanearPedido(){
   if(!S.sb)return toast('Sin conexión con Recompensas');
-  const ov=modal(`<h2>📷 Escanear pedido</h2><p class="mute small" style="margin-top:-4px">Escanea el QR del pedido que el cliente hizo en Gar-Gar Recompensas.</p>
+  const ov=modal(`<h2>📷 Escanear QR</h2><p class="mute small" style="margin-top:-4px">Escanea el QR del cliente (en su app, "Mi QR") o el de su pedido.</p>
   <div id="ppCam" style="position:relative;background:#111;border-radius:14px;overflow:hidden;aspect-ratio:4/3;max-height:46vh;margin:10px 0"><video id="ppV" playsinline muted style="width:100%;height:100%;object-fit:cover"></video><p id="ppMsg" class="small" style="position:absolute;left:0;right:0;bottom:6px;margin:0;text-align:center;color:#fff">Abriendo cámara…</p></div>
   <div id="ppRes"></div>
-  <form id="ppF" class="row" style="gap:8px;margin-top:8px"><input id="ppC" autocomplete="off" autocapitalize="characters" placeholder="O escribe el código (6 letras)" style="text-transform:uppercase;letter-spacing:2px"><button class="btn sec" style="flex:0 0 auto">Buscar</button></form>
+  <form id="ppF" class="row" style="gap:8px;margin-top:8px"><input id="ppC" autocomplete="off" autocapitalize="characters" placeholder="O escribe el código" style="text-transform:uppercase;letter-spacing:2px"><button class="btn sec" style="flex:0 0 auto">Buscar</button></form>
   <div class="row" style="margin-top:14px"><button class="btn ghost" id="ppX">Cerrar</button></div>`);
   let stream=null,busy=false,alive=true;const V=$('#ppV'),cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
   const stopCam=()=>{alive=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null};
@@ -479,7 +531,7 @@ function escanearPedido(){
   async function scan(){
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg('Este equipo no tiene cámara disponible: escribe el código.');return}
     try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})}catch(e){msg('No se pudo abrir la cámara: escribe el código.');return}
-    if(gone())return stopCam();V.srcObject=stream;await V.play().catch(()=>{});msg('Apunta la cámara al QR del pedido');
+    if(gone())return stopCam();V.srcObject=stream;await V.play().catch(()=>{});msg('Apunta la cámara al QR del cliente o del pedido');
     let det=null;try{if('BarcodeDetector' in window&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code'))det=new BarcodeDetector({formats:['qr_code']})}catch(e){}
     let jq=null;if(!det){try{jq=await loadJsQR()}catch(e){msg('No se pudo cargar el lector: escribe el código.');return}}
     const tick=async()=>{if(!alive||gone())return stopCam();
@@ -490,6 +542,18 @@ function escanearPedido(){
   }
   async function buscar(code){if(busy)return;busy=true;const R=$('#ppRes');
     if(/GGPREMIO/i.test(code)){R.innerHTML='<div class="note"><b>Ese es un QR de premio.</b> Usa el botón 🎁 Canjear premio.</div>';setTimeout(()=>{busy=false},2500);return}
+    if(/^\W*GGCLIENTE/i.test(code)){R.innerHTML='<p class="mute">Buscando cliente…</p>';
+      try{const{data:d,error}=await S.sb.rpc('pos_cliente_qr',{p_codigo:code});if(error)throw error;
+        if(!d.ok){R.innerHTML=`<div class="note"><b>❌ ${esc(d.motivo)}</b></div>`;setTimeout(()=>{busy=false},2500);return}
+        if(d.pedido){busy=false;return buscar(d.pedido)}
+        stopCam();$('#ppCam').style.display='none';$('#ppF').style.display='none';
+        R.innerHTML=`<div class="total" style="background:var(--teal);display:block"><div style="font-size:14px;opacity:.9">✅ Cliente Gar-Gar Recompensas</div><b style="font-size:20px">${esc(d.nombre_completo)}</b><div style="margin-top:2px">${d.puntos} puntos · WhatsApp ${esc(String(d.whatsapp).slice(-10).replace(/(\d{3})(\d{3})(\d{4})/,'$1 $2 $3'))}</div></div>
+        <p class="small mute">Los puntos de esta venta se le suman a su cuenta y le llega su ticket por WhatsApp.</p>
+        <div class="row" style="margin-top:10px"><button class="btn ghost" id="ppOtro">Escanear otro</button><button class="btn" id="ppCli">${S.cart.length?'Cobrar a este cliente':'Usar en esta venta'}</button></div>`;
+        $('#ppOtro').onclick=()=>{closeModal();escanearPedido()};
+        $('#ppCli').onclick=()=>{S.cliente={wa:String(d.whatsapp||''),nombre:d.nombre_completo,puntos:d.puntos};S.waTmp=null;S.view='caja';closeModal();render();if(S.cart.length)cobrar()};
+      }catch(e){R.innerHTML=`<p class="note">No se pudo buscar al cliente (${esc(e.message||'sin conexión')}).</p>`;busy=false}
+      return}
     R.innerHTML='<p class="mute">Buscando pedido…</p>';
     try{const{data:d,error}=await S.sb.rpc('pos_ver_pedido',{p_codigo:code});if(error)throw error;
       if(!d.ok){R.innerHTML=`<div class="note"><b>❌ ${esc(d.motivo)}</b>${d.nombre?`<div class="small">${esc(d.nombre)}</div>`:''}</div>`;setTimeout(()=>{busy=false},2500);return}
@@ -714,7 +778,7 @@ function vTurno(){
   <div class="grid2"><div class="panel"><h2>Retiro o gasto</h2><div class="row"><div class="field"><label for="mt">Tipo</label><select id="mt"><option value="retiro">Retiro de efectivo</option><option value="gasto">Gasto pagado de caja</option></select></div><div class="field"><label for="mm">Monto</label><input id="mm" type="number" inputmode="decimal" step="0.5" placeholder="0.00"></div></div><div class="field"><label for="mc">Concepto</label><input id="mc" placeholder="Ej. compra de hielo, retiro a caja fuerte"></div><button class="btn" id="madd">Registrar</button>
   <h3 style="margin-top:18px">Movimientos del turno</h3>${S.T.movs.length?`<div class="scroll"><table><tbody>${S.T.movs.map(m=>`<tr><td class="num">${hm(m.at)}</td><td><span class="tag ${m.tipo==='gasto'?'w':'t'}">${m.tipo}</span> ${esc(m.concepto)}</td><td class="r num">${$$(m.monto)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute small">Sin retiros ni gastos.</p>'}</div>
   <div class="panel"><h2>Corte de caja</h2><p class="mute small">Cuenta el efectivo del cajón (incluye el fondo) y escríbelo.</p><div class="field"><label for="cc">Efectivo contado</label><input id="cc" type="number" inputmode="decimal" step="0.5" placeholder="${R.esperado}"></div><div id="dif" class="ln" style="font-weight:800;font-size:16px;margin:8px 0"></div><button class="btn teal" id="cerrar">Hacer corte y cerrar turno</button></div></div>
-  <div class="panel" id="tkp" style="margin-top:16px"><h2>Tickets del turno</h2>${S.T.tickets.length?`<div class="scroll"><table><thead><tr><th>Folio</th><th>Hora</th><th>Productos</th><th class="r">Total</th><th class="r">Pago</th><th></th></tr></thead><tbody>${[...S.T.tickets].reverse().map(tk=>`<tr style="${tk.cancel?'opacity:.5;text-decoration:line-through':''}"><td class="num">${esc(tk.f)}</td><td class="num">${hm(tk.at)}</td><td>${esc(tk.items.map(i=>i.q+' '+i.n).join(', '))}</td><td class="r num">${$$(tk.tot)}</td><td class="r small">${tk.rp?'Rappi':tk.dd?'DiDi':tk.tj&&tk.ef?'Mixto':tk.tj?'Tarjeta':'Efectivo'}</td><td class="r" style="white-space:nowrap"><button class="btn ghost sm" data-ver="${esc(tk.f)}">Ver</button> ${tk.cancel?'':`<button class="btn ghost sm" data-can="${esc(tk.f)}">Cancelar</button>`}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Aún no hay ventas.</p>'}</div>`;
+  <div class="panel" id="tkp" style="margin-top:16px"><h2>Tickets del turno</h2>${S.T.tickets.length?`<div class="scroll"><table><thead><tr><th>Folio</th><th>Hora</th><th>Productos</th><th class="r">Total</th><th class="r">Pago</th><th></th></tr></thead><tbody>${[...S.T.tickets].reverse().map(tk=>`<tr style="${tk.cancel?'opacity:.5;text-decoration:line-through':''}"><td class="num">${esc(tk.f)}</td><td class="num">${hm(tk.at)}</td><td>${esc(tk.items.map(i=>i.q+' '+i.n).join(', '))}</td><td class="r num">${$$(tk.tot)}</td><td class="r small">${pagoTxt(tk)}${tk.cambiosPago?' <span title="Pago cambiado">✎</span>':''}</td><td class="r" style="white-space:nowrap"><button class="btn ghost sm" data-ver="${esc(tk.f)}">Ver</button> ${tk.cancel?'':`<button class="btn ghost sm" data-pag="${esc(tk.f)}">Pago</button> <button class="btn ghost sm" data-can="${esc(tk.f)}">Cancelar</button>`}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Aún no hay ventas.</p>'}</div>`;
   $('#madd').onclick=()=>{const m=r2($('#mm').value),c=$('#mc').value.trim();if(!(m>0))return toast('Escribe el monto');if(!c)return toast('Escribe el concepto');
     const tipo=$('#mt').value;
     const go=by=>{S.T.movs.push({at:Date.now(),tipo,monto:m,concepto:c,by:me().nombre,aut:by?.nombre||null});saveT();render();cajonMov(tipo,m,c)};
@@ -724,8 +788,9 @@ function vTurno(){
     modal(`<h2>¿Cerrar el turno?</h2><p>Venta ${$$(R.venta)} · Efectivo esperado ${$$(R.esperado)} · Contado ${$$(cont)}</p><p style="font-weight:800;color:${Math.abs(d)<0.5?'var(--ok)':'var(--bad)'}">Diferencia ${$$(d)}</p><div class="row"><button class="btn ghost" id="cx">Regresar</button><button class="btn teal" id="ok">Cerrar turno</button></div>`);
     $('#cx').onclick=closeModal;$('#ok').onclick=async()=>{S.T.abierto=false;S.T.closedAt=Date.now();S.T.corte={contado:cont,esperado:R.esperado,dif:d,...R};const T=S.T,suc=SUC(S.suc);await saveT();detachT();S.T=false;closeModal();render();corteModal(T,suc)}};
   v.insertAdjacentHTML('beforeend',prnPanel());prnBind();
-  $('#tkp').addEventListener('click',e=>{const f=e.target.dataset.ver||e.target.dataset.can;if(!f)return;const tk=S.T.tickets.find(x=>x.f===f);
+  $('#tkp').addEventListener('click',e=>{const f=e.target.dataset.ver||e.target.dataset.can||e.target.dataset.pag;if(!f)return;const tk=S.T.tickets.find(x=>x.f===f);
     if(e.target.dataset.ver)return showTicket(tk);
+    if(e.target.dataset.pag)return cambiarPago(tk);
     askPin('Cancelar el ticket '+f+' por '+$$(tk.tot),u=>{tk.cancel={at:Date.now(),by:u.nombre};saveT();render();toast('Ticket cancelado')})});
 }
 function corteTxt(T,suc){const c=T.corte;return [`CORTE DE CAJA · GAR-GAR`,suc?.nombre||'',`Cajero: ${T.unom}`,`Apertura: ${dt(T.openedAt)}`,`Cierre: ${dt(T.closedAt)}`,'',`Tickets: ${c.n} (cancelados ${c.canc})`,`Descuentos por promo: ${$$(c.desc)}`,`Venta neta: ${$$(c.venta)}`,`  Efectivo: ${$$(c.ef)}`,`  Tarjeta: ${$$(c.tj)}`,`  Rappi: ${$$(c.rp||0)}`,`  DiDi: ${$$(c.dd||0)}`,'',`Fondo inicial: ${$$(T.fondo)}`,`Retiros: ${$$(c.ret)}`,`Gastos: ${$$(c.gas)}`,`Efectivo esperado: ${$$(c.esperado)}`,`Efectivo contado: ${$$(c.contado)}`,`Diferencia: ${$$(c.dif)}`,'',...T.movs.map(m=>`${hm(m.at)} ${m.tipo} ${$$(m.monto)} ${m.concepto}`)].join('\n')}

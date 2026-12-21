@@ -542,7 +542,8 @@ function escanearPedido(){
   }
   async function buscar(code){if(busy)return;busy=true;const R=$('#ppRes');
     if(/GGPREMIO/i.test(code)){R.innerHTML='<div class="note"><b>Ese es un QR de premio.</b> Usa el botón 🎁 Canjear premio.</div>';setTimeout(()=>{busy=false},2500);return}
-    if(/^\W*GGCLIENTE/i.test(code)){R.innerHTML='<p class="mute">Buscando cliente…</p>';
+    if(/^\s*[A-Za-z0-9]{10}\s*$/.test(code))code='GGTARJETA'+code.trim();
+    if(/^\W*GG(CLIENTE|TARJETA)/i.test(code)){R.innerHTML='<p class="mute">Buscando cliente…</p>';
       try{const{data:d,error}=await S.sb.rpc('pos_cliente_qr',{p_codigo:code});if(error)throw error;
         if(!d.ok){R.innerHTML=`<div class="note"><b>❌ ${esc(d.motivo)}</b></div>`;setTimeout(()=>{busy=false},2500);return}
         if(d.pedido){busy=false;return buscar(d.pedido)}
